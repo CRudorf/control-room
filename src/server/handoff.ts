@@ -14,7 +14,8 @@ import { recipeFor, recipePrompt } from "./recipe";
 import { DEV, ROOT } from "./config";
 import { db } from "./db";
 import { note } from "./runner";
-import { herdrState, promptedByBoard, requestFor, requestOn, unprompted } from "./herdr";
+import { herdrState, promptedByBoard, readAgent, requestFor, requestOn, unprompted } from "./herdr";
+import { askedForLogin, loginBack, loginLost } from "./login";
 import { type Machine } from "./settings";
 import { machine as machineNamed, remotePath, reposRoot } from "./machines";
 import { DELTA_MARK, draftsFile, openFindings, personasFor, readDrafts, reviewPrompt, reviewStart } from "./review";
@@ -154,6 +155,17 @@ const labelFor = (req: StartRequest, repo: string) => {
   return num ? `${req.verb ?? (req.kind === "custom" ? "agent" : req.kind)} ${repo}#${num}` : `agent ${req.item}`;
 };
 
+/**
+ * Fails the start when Claude answered its prompt with "Please run /login": the run did not start, and a
+ * scheduled one (the weekly loop, a routine) tries again on its next check. A prompt that landed clears the alert.
+ */
+async function checkLogin(req: StartRequest, label: string, pane: string, before: string, detail: object) {
+  if (!(await askedForLogin(() => readAgent(pane), before))) return loginBack();
+  note({ item: req.item, trigger: req.kind }, "start-agent", label, "needs login", { detail });
+  loginLost(label);
+  throw new Error(`${label}: Claude's login has expired. Run /login in its tab, then start again.`);
+}
+
 /** Gives the task to a session that's already open: same tab, same worktree, context kept or cleared. */
 async function reuseAgent(req: StartRequest, reuse: { pane: string; fresh: boolean }) {
   const a = herdrState().agents.find((x) => x.pane === reuse.pane);
@@ -177,7 +189,9 @@ async function reuseAgent(req: StartRequest, reuse: { pane: string; fresh: boole
     }
   }
   promptedByBoard(a.pane);
+  const before = await readAgent(a.pane).catch(() => "");
   await requestFor(a.pane, "agent.prompt", (id) => ({ target: id, text: req.prompt })).catch((e) => { unprompted(a.pane); throw e; });
+  await checkLogin(req, label, a.pane, before, detail).catch((e) => { unprompted(a.pane); throw e; });
   await requestFor(a.tab, "tab.rename", (id) => ({ tab_id: id, label })).catch(() => {});
   rememberTask(reuse.pane, taskForStart(req));
   note({ item: req.item, trigger: req.kind }, "start-agent", label, reuse.fresh ? "started in a cleared session" : "started in the same session", { detail: detail });
@@ -248,7 +262,9 @@ export async function startAgent(req: StartRequest) {
     note({ item: req.item, trigger: req.kind }, "start-agent", label, "needs setup", { detail: { ...detail, pane } });
     throw new Error(`${label} needs setup${on ? ` on ${on}` : ""}: open its tab in herdr${m ? ` (herdr --remote ${m.ssh})` : ""}, answer Claude's first-run or folder trust question, then start again.`);
   }
+  const before = await readAgent(pane).catch(() => "");
   await requestOn(on, "agent.prompt", { target: id, text: req.prompt });
+  await checkLogin(req, label, pane, before, { ...detail, pane });
   note({ item: req.item, trigger: req.kind }, "start-agent", label, "started", { detail: { ...detail, pane } });
   return { name, label, pane, machine: on };
 }

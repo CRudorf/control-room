@@ -13,6 +13,7 @@ import { turnEnds, turnStarts, type Turn } from "./notify";
 import { forgetTasks, taskOf } from "./tasks";
 import { note } from "./runner";
 import { every } from "./every";
+import { askedForLogin, loginBack, loginLost } from "./login";
 import { type Machine, tuning } from "./settings";
 import { requestAt } from "./herdrsock";
 import { machine, machines, machineSocket, onMachine, remotePath, reposRoot } from "./machines";
@@ -340,8 +341,17 @@ export async function sendToAgent(pane: string, text: string, item: string | nul
   let result = DEV ? "dry run" : "sent";
   // The user's own message from the agent pane is a reply; the loop's and new feedback's aren't.
   if (trigger !== "agent pane") promptedByBoard(pane);
+  // A relay (new feedback, a decision) has nobody watching its tab, so it checks that Claude took it.
+  // The user's own message from the agent pane does not: the user sees the reply.
+  const relay = !DEV && trigger !== "agent pane";
   try {
+    const before = relay ? await readAgent(pane).catch(() => "") : "";
     if (!DEV) await requestFor(pane, "agent.prompt", (id) => ({ target: id, text }));
+    if (relay && await askedForLogin(() => readAgent(pane), before)) {
+      loginLost(labelOf(a, pane));
+      throw new Error("needs login: Claude's login has expired. Run /login in this tab");
+    }
+    if (relay) loginBack();
   } catch (e) {
     result = `failed: ${(e as Error).message}`;
     unprompted(pane);
