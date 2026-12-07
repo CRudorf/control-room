@@ -16,6 +16,7 @@ import { assignToMe, moveIssue } from "./jira";
 import { assignIssue, repoOfKey, syncTracker, trackerKind } from "./tracker";
 import { prFacts } from "./history";
 import { weekOf } from "./metrics";
+import { isLoginError, loginBack, loginLost } from "./login";
 
 export const ARCH_DIR = join(STATE_DIR, "arch");
 const ORDER: SuggestSource[] = ["a", "b", "c", "d", "architecture"];
@@ -211,12 +212,14 @@ export async function judgeSuggestions(trigger: string): Promise<{ judged: numbe
   try {
     const out = await read(["claude", "-p", "--output-format", "json"], { input: judgePrompt(cands), timeoutMs: 180_000 });
     const byKey = parseVerdicts(out);
+    loginBack();
     save("suggest_verdicts", { at, byKey } satisfies Verdicts);
     note(ctx, "judge-suggestions", `${cands.length} issues`, `${Object.keys(byKey).length} verdicts`, { at });
     error = null;
     return { judged: Object.keys(byKey).length, error: null };
   } catch (e) {
     const msg = `judging links failed: ${(e as Error).message.slice(0, 200)}`;
+    if (isLoginError(msg)) loginLost("The suggestion judge");
     error = msg;
     note(ctx, "judge-suggestions", `${cands.length} issues`, `failed: ${msg}`, { at });
     return { judged: 0, error: msg };

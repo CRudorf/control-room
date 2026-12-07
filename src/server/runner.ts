@@ -34,6 +34,14 @@ export function setAdapter(fake: Adapter | null, devFlag: boolean = DEV) {
 /** Whether writes are only recorded (a dev server, or a test that says so). */
 export const isDev = () => dev;
 
+/** The `result` of a JSON reply on stdout. `claude -p --output-format json` puts its error there and leaves stderr empty. */
+function resultOf(out: string): string {
+  try {
+    const r = JSON.parse(out)?.result;
+    return typeof r === "string" ? r.trim().slice(0, 300) : "";
+  } catch { return ""; }
+}
+
 /** Runs a command and returns its stdout. Throws on a non-zero exit or after the timeout. */
 export async function read(cmd: string[], opts: ReadOpts = {}): Promise<string> {
   const ms = opts.timeoutMs ?? 60_000;
@@ -44,7 +52,7 @@ export async function read(cmd: string[], opts: ReadOpts = {}): Promise<string> 
   });
   try {
     const { out, err, code } = await Promise.race([adapter(cmd, { input: opts.input, env: opts.env, stderr: opts.stderr, signal: ac.signal }), timeout]);
-    if (code !== 0) throw new Error(err.trim().split("\n").slice(-3).join(" ") || `${cmd[0]} exited ${code}`);
+    if (code !== 0) throw new Error(err.trim().split("\n").slice(-3).join(" ") || resultOf(out) || `${cmd[0]} exited ${code}`);
     return out;
   } finally {
     clearTimeout(timer);
