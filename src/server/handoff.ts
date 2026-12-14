@@ -19,6 +19,7 @@ import { type Machine } from "./settings";
 import { machine as machineNamed, remotePath, reposRoot } from "./machines";
 import { DELTA_MARK, draftsFile, openFindings, personasFor, readDrafts, reviewPrompt, reviewStart } from "./review";
 import { finishLine, rememberTask, taskForStart } from "./tasks";
+import { pushRule } from "./tellagents";
 
 const short = (repo: string) => repo.split("/").pop()!;
 const slug = (s: string, n = 20) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, n).replace(/-$/, "");
@@ -41,7 +42,7 @@ export function tasksFor(it: WorkItem): HandoffTask[] {
     const skip = d?.findings.filter((f) => f.dismissed) ?? [];
     if (d && !d.posted && open.length && (p.head.startsWith(d.sha) || d.sha.startsWith(p.head)))
       out.push({ kind: "fixreview", pr: ref, label: `Fix ${open.length} self-review finding${open.length > 1 ? "s" : ""} on #${p.number}`, prompt:
-        `${where}\n\nMy self-review of this PR left findings in \`${draftsFile(ref)}\`; read it. ${branch} Fix each blocking, important and should-do finding, and the nits that are quick.${skip.length ? ` Leave these alone, I dismissed them:\n${skip.map((f) => `- ${f.title} (${f.path}): ${f.dismissed!.reason}`).join("\n")}\n` : ""} Verify each fix by running the code, then run the checks that cover what you touched.\n\nCommit locally and don't push. Then show me what you fixed, what you left and why, and wait for my go-ahead to push.` });
+        `${where}\n\nMy self-review of this PR left findings in \`${draftsFile(ref)}\`; read it. ${branch} Fix each blocking, important and should-do finding, and the nits that are quick.${skip.length ? ` Leave these alone, I dismissed them:\n${skip.map((f) => `- ${f.title} (${f.path}): ${f.dismissed!.reason}`).join("\n")}\n` : ""} Verify each fix by running the code, then run the checks that cover what you touched.\n\nCommit your fixes. ${pushRule(p.branch, d.sha)} Then show me what you fixed, what you left and why.` });
     if (p.feedback?.length)
       out.push({ kind: "feedback", pr: ref, label: `Address feedback on #${p.number}`, prompt:
         `Run \`~/.claude/scripts/prs.py prompt ${ref}\` and follow the prompt it prints.` });
