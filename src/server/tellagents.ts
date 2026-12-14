@@ -13,6 +13,13 @@ const counts = (f: Feedback) => !f.bot || f.kind === "thread" || f.kind === "rev
 /** The line that tells a PR's owner about a self-review: how the hand-over is found again in its transcript. */
 export const selfReviewLine = (d: ReviewDrafts) => `my self-review of ${d.pr} at ${d.sha.slice(0, 7)}`;
 
+/**
+ * What a session may do with its fixes for a self-review: push them while nobody else has pushed since the
+ * review, else wait. The user said "push" to nearly every fix of a self-review, and fixes kept locally waited days.
+ */
+export const pushRule = (branch: string, sha: string) =>
+  `When the checks pass, push your fixes for it to \`${branch}\` if its remote head is still ${sha.slice(0, 7)}, the commit I reviewed (\`git fetch origin ${branch}\`, then compare \`origin/${branch}\`). If it moved, don't push: tell me what changed and wait for my go-ahead.`;
+
 /** A self-review's findings on one commit: told once. */
 export const selfReviewKey = (d: ReviewDrafts) => `self-review ${d.pr}@${d.sha}`;
 
@@ -38,7 +45,7 @@ export function ownerOf(p: PrRow, all: Agent[]): Agent | null {
  */
 export function tellsFor(items: WorkItem[], told: Set<string> | null, skip: Set<string> = new Set(), reviews: Map<string, ReviewDrafts> = new Map()): { tells: Tell[]; current: Set<string> } {
   const current = new Set<string>();
-  const by = new Map<string, Tell & { lines: string[] }>();
+  const by = new Map<string, Tell & { lines: string[]; pushes: string[] }>();
   for (const it of items) {
     if (it.lane === "parked") continue;
     for (const p of it.prs) {
@@ -53,7 +60,7 @@ export function tellsFor(items: WorkItem[], told: Set<string> | null, skip: Set<
       const a = unseen.length || self ? ownerOf(p, it.agents) : null;
       if (!a) continue;
       if (self) current.add(selfReviewKey(self));
-      const t = by.get(a.pane) ?? { item: it.id, pane: a.pane, keys: [], text: "", lines: [] };
+      const t = by.get(a.pane) ?? { item: it.id, pane: a.pane, keys: [], text: "", lines: [], pushes: [] };
       for (const f of unseen) {
         t.keys.push(feedbackKey(f));
         t.lines.push(`- ${f.who} ${KIND[f.kind]} on ${prRef(p)}${f.where ? ` (${f.where})` : ""}: ${f.url}`);
@@ -63,13 +70,15 @@ export function tellsFor(items: WorkItem[], told: Set<string> | null, skip: Set<
         t.keys.push(selfReviewKey(self));
         t.lines.push(`- ${selfReviewLine(self)} found ${open.length}:`,
           ...open.map((f) => `  - ${f.rank}: ${f.title} (${f.path}:${f.line}). ${f.body}`));
+        t.pushes.push(`For ${selfReviewLine(self)}: ${pushRule(p.branch, self.sha)}`);
       }
       by.set(a.pane, t);
     }
   }
-  const tells = [...by.values()].map(({ lines, ...t }) => ({
+  const tells = [...by.values()].map(({ lines, pushes, ...t }) => ({
     ...t,
-    text: `New feedback came in:\n${lines.join("\n")}\nVerify each point against the code, then draft a response or fix. Don't post replies or push without asking me.`,
+    text: `New feedback came in:\n${lines.join("\n")}\nVerify each point against the code, then draft a response or fix. ${
+      pushes.length ? `${pushes.join("\n")}\nDon't post replies, or push other fixes, without asking me.` : "Don't post replies or push without asking me."}`,
   }));
   return { tells, current };
 }
