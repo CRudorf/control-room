@@ -225,9 +225,9 @@ let store: Record<string, Shipped> = load<Record<string, Shipped>>("shipped") ??
 let verdicts: Record<string, ShippedVerdict> = load<Record<string, ShippedVerdict>>("shipped_verdicts") ?? {};
 let busy = false;
 
-/** The records quality() reads: agents, the user stepping in, and the review loop. */
+/** The records quality() reads: agents, the user stepping in (not the control room resuming a cut-off session), and the review loop. */
 export const qualityRecords = (from: string) => db.query<{ at: string; action: string; sent: string | null; result: string | null }, [string]>(
-  `SELECT at, action, sent, result FROM action_records WHERE dry_run = ${DEV ? 1 : 0} AND at >= ? AND action IN ('start-agent', 'message-agent', 'type-agent', 'keys-agent', 'loop-report', 'loop-stop', 'product-question', 'failed-testing')`).all(from);
+  `SELECT at, action, sent, result FROM action_records WHERE dry_run = ${DEV ? 1 : 0} AND at >= ? AND action IN ('start-agent', 'message-agent', 'type-agent', 'keys-agent', 'loop-report', 'loop-stop', 'product-question', 'failed-testing') AND COALESCE(trigger, '') != 'cut off'`).all(from);
 
 function agentReport(ref: string): ShippedAgent | null {
   const f = reportFile(ref);

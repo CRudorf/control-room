@@ -76,13 +76,15 @@ const AGENT_CELL: Record<Agent["status"], Cell> = {
 };
 const AGENT_RANK: Agent["status"][] = ["blocked", "done", "working", "idle", "unknown"];
 const agentName = (a: Agent) => a.name ?? a.label;
+/** Cut off by a lost connection, and the control room will tell it to continue: still at work, as far as the user is concerned. */
+export const isResuming = (a: Agent) => !!a.cutOff?.resumes;
 /** Finished and not yet looked at from here: herdr's `done`, or a finish herdr counted seen. */
-export const isFinished = (a: Agent) => a.status === "done" || (a.status === "idle" && a.finishedSeq !== null);
+export const isFinished = (a: Agent) => !isResuming(a) && (a.status === "done" || (a.status === "idle" && a.finishedSeq !== null));
 
 /** Why an agent needs the user now. */
 function agentNeeds(a: Agent): Reason[] {
   if (a.status === "blocked") return [{ text: `agent ${agentName(a)} is waiting on you`, weight: 3 }];
-  if (isFinished(a)) return [{ text: `agent ${agentName(a)} finished`, weight: 2 }];
+  if (isFinished(a)) return [{ text: a.cutOff ? `agent ${agentName(a)} was cut off: ${a.cutOff.why}` : `agent ${agentName(a)} finished`, weight: 2 }];
   return [];
 }
 
@@ -148,7 +150,7 @@ function primaryFor(prs: PrRow[], agents: Agent[], lane: Lane, reran: Set<string
   const waiting = agents.find((a) => a.status === "blocked") ?? agents.find(isFinished);
   if (waiting) return { label: waiting.status === "blocked" ? "Answer agent" : "Check agent's work", agent: waiting.pane };
   if (!prs.length) return { label: "Show agent", agent: agents[0].pane };
-  const busy = agents.some((a) => a.status === "working");
+  const busy = agents.some((a) => a.status === "working" || isResuming(a));
   if (prs[0].role === "requested") {
     const n = drafts.get(prRef(prs[0]));
     if (n) return { label: `Curate ${n} drafted comment${n > 1 ? "s" : ""}`, act: "curate", pr: prRef(prs[0]) };
@@ -193,7 +195,7 @@ function itemFrom(id: string, key: string, keyKind: WorkItem["keyKind"], prs: Pr
   const updated = prs.map((p) => p.last_activity || p.updated).sort((a, b) => ts(b) - ts(a))[0] ?? new Date(0).toISOString();
   const repos = [...new Set([...prs.map((p) => short(p.repo)), ...(prs.length ? [] : agents.flatMap((a) => (a.repo ? [a.repo] : [])))])];
   const newest = [...prs].sort((a, b) => ts(b.updated) - ts(a.updated))[0];
-  const working = agents.filter((a) => a.status === "working").map((a) => `agent ${agentName(a)} working`);
+  const working = agents.filter((a) => a.status === "working" || isResuming(a)).map((a) => `agent ${agentName(a)} ${isResuming(a) ? "cut off, will resume" : "working"}`);
 
   if (keyKind === "review") {
     const p = prs[0];
@@ -394,8 +396,8 @@ export function groupWorkItems(rows: PrRow[], agents: Agent[] = [], holds: Map<s
       sentryTail(text) ||
       null;
     if (id) { groups.get(id)!.agents.push(a); continue; }
-    // An agent of its own is on the board only while it needs looking at or is working.
-    if ((a.status === "idle" && a.finishedSeq === null) || a.status === "unknown") continue;
+    // An agent of its own is on the board only while it needs looking at, is working, or is about to go on.
+    if ((a.status === "idle" && a.finishedSeq === null && !isResuming(a)) || a.status === "unknown") continue;
     // A task, a routine's run, the weekly loop and an investigation keep their own key (the tab says "agent task-…", "rca …");
     // any other session without a work item belongs to its repo.
     const bare = a.label.replace(/^agent\s+/, "");
@@ -655,7 +657,7 @@ export function approvedShipped(issues: Map<string, Issue>, branchesFor: (key: s
 export function applyRuns(items: WorkItem[], runs: Map<string, Run>, movedOn: (run: Run, it: WorkItem) => boolean = () => false): WorkItem[] {
   return items.map((it) => {
     const run = runs.get(it.key);
-    if (!run || movedOn(run, it) || it.agents.some((a) => a.status === "working" || a.status === "blocked")) return it;
+    if (!run || movedOn(run, it) || it.agents.some((a) => a.status === "working" || a.status === "blocked" || isResuming(a))) return it;
     const why = `unattended run finished · ${it.why}`;
     return { ...it, lane: it.lane === "parked" ? it.lane : "mine", why, urgency: Math.max(it.urgency, 2), primary: { label: `Review run ${it.key}`, run: it.key } };
   });
@@ -682,7 +684,7 @@ export function nextStep(it: WorkItem): NextStep | null {
   if (pa.act) return "quick";
   if (it.prs.some((p) => p.url === pa.url && mergeable(p))) return "quick";
   // Anything else with an agent on it is the agent's move.
-  return it.agents.some((a) => a.status === "working") ? null : "look";
+  return it.agents.some((a) => a.status === "working" || isResuming(a)) ? null : "look";
 }
 
 /**

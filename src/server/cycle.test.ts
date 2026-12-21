@@ -188,6 +188,16 @@ describe("decide", () => {
     expect(r.loops[REF].stop?.why).toBe("agent needs a decision: Keep the old endpoint?");
   });
 
+  test("an agent a lost connection cut off keeps its round while it will resume", () => {
+    const p = pr({ state: "address", feedback: [fb()] }), cut = { at: "2030-01-02T23:30:00Z", why: "the network" };
+    let r = run(p, {}, {}, [agent()]);
+    r.loops[REF].round!.at = "2030-01-02T23:00:00Z";
+    r = run(p, r.loops, {}, [agent({ status: "idle", cutOff: { ...cut, resumes: true } })]);
+    expect(r.loops[REF].stop).toBeUndefined();
+    r = run(p, r.loops, {}, [agent({ status: "idle", cutOff: { ...cut, resumes: false } })]);
+    expect(r.loops[REF].stop?.why).toContain("stopped without a report");
+  });
+
   test("an agent that stops without a report stops the loop", () => {
     let r = run(pr({ state: "address", feedback: [fb()] }), {}, {}, [agent()]);
     r.loops[REF].round!.at = "2030-01-02T23:00:00Z";

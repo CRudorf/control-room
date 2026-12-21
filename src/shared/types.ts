@@ -116,6 +116,8 @@ export type Agent = {
   finishedSeq: number | null;
   /** Its current or last turn answered its previous finish within minutes: the user is in the conversation, so its finish isn't news. */
   replied?: boolean;
+  /** A lost connection ended its last turn (cutoff.ts): when, the error, and whether the control room will tell it to continue. */
+  cutOff?: { at: string; why: string; resumes: boolean };
   /** When it took its current status; null when the control room first saw it already in it. */
   since?: string | null;
   /** What it's for (tasks.ts), and how that's known. */
