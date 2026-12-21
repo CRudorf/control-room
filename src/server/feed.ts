@@ -32,6 +32,7 @@ import { recordPlaces } from "./events";
 import { tellsFor } from "./tellagents";
 import { closeHandedReviewers } from "./handover";
 import { spentOfPane, sweepSpent } from "./spentsweep";
+import { resumeCutOff, withCutOff } from "./cutoff";
 
 const withSpent = (it: WorkItem): WorkItem => ({
   ...it, agents: it.agents.map((a) => { const sp = spentOfPane(a.pane); return sp ? { ...a, spent: { reason: sp.reason, output: sp.output, since: sp.since, closesAt: sp.closesAt } } : a; }),
@@ -341,7 +342,7 @@ function draftAge(it: WorkItem): string | null {
 }
 
 export function snapshot(): Snapshot {
-  const h = herdrState();
+  const agents = herdrState().agents.map((a) => withCutOff(a)), h = { ...herdrState(), agents };
   const [gs, done] = [dependencies(), merged()];
   // A PR in a loop round asks nothing of the user, like a blocked one: its agent has it.
   const all = [...rows.values()];
@@ -421,6 +422,7 @@ export function publish() {
     tellAgents(s.items);
     closeHandedReviewers(s.items);
     sweepSpent(s, publish);
+    resumeCutOff(s.items);
     noteSessions(s.items);
     recordBounces(jiraIssues().values(), branchesFor, mergedPrs);
     void cycle(s.items, !!s.machine?.low, publish);

@@ -45,7 +45,10 @@ export function signalsOf(it: WorkItem): Signal[] {
     if (a.status === "blocked") out.push({ key: `agent-blocked:${a.pane}@${a.seq}`, text: `agent ${name} is waiting on you`, loud: true, triggers: true, anyLane: true });
     const finished = a.status === "done" ? a.finishedSeq ?? a.seq : a.status === "idle" ? a.finishedSeq : null;
     // A finish in a back-and-forth the user is having with the agent is the reply they're waiting for, not news.
-    if (finished !== null && !a.replied) out.push({ key: `agent-done:${a.pane}@${finished}`, text: `agent ${name} finished`, loud: false, triggers: true, anyLane: true });
+    // Cut off by a lost connection isn't finished: no news while the control room can still resume it, loud once it can't.
+    if (finished !== null && a.cutOff) {
+      if (!a.cutOff.resumes) out.push({ key: `agent-cut:${a.pane}@${finished}`, text: `agent ${name} was cut off: ${a.cutOff.why}`, loud: true, triggers: true, anyLane: true });
+    } else if (finished !== null && !a.replied) out.push({ key: `agent-done:${a.pane}@${finished}`, text: `agent ${name} finished`, loud: false, triggers: true, anyLane: true });
   }
   if (it.park?.woke) out.push({ key: `unpark:${it.id}@${it.park.setAt}`, text: `back from parked: ${it.park.woke}`, loud: false, triggers: true, anyLane: true });
   if (it.commentWait?.woke) out.push({ key: `comment:${it.id}@${it.commentWait.setAt}:${it.commentWait.woke}`, text: it.commentWait.woke, loud: true, triggers: true, anyLane: true });

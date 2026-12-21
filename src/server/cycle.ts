@@ -3,7 +3,7 @@
 // Pure: decides steps and the loop's next state; reviewloop.ts does the I/O.
 import type { Agent, HeldReply, LoopCheck, LoopView, PrRow, Reason, WorkItem } from "../shared/types";
 import { prRef } from "../shared/types";
-import { isFinished } from "./workitems";
+import { isFinished, isResuming } from "./workitems";
 import { describe, type Flag } from "./risk";
 import { tuning } from "./settings";
 
@@ -130,13 +130,13 @@ export function decide(items: WorkItem[], loops: Loops, ctx: Ctx): { loops: Loop
         else if (!report.head && r.kind === "ci") stop(`agent couldn't fix CI${report.summary ? `: ${report.summary}` : ""}`);
       } else if (ctx.now - Date.parse(r.at) > tuning.roundMs()) stop(`round ran over ${tuning.roundMs() / 3_600_000} hours without a report`);
       else if (r.pane && !a && ctx.now - Date.parse(r.at) > AGENT_GRACE_MS) stop("the round's agent closed before it reported");
-      else if (a && a.status !== "working" && a.status !== "blocked" && (isFinished(a) || a.status === "idle") && ctx.now - Date.parse(r.at) > 60_000)
+      else if (a && a.status !== "working" && a.status !== "blocked" && !isResuming(a) && (isFinished(a) || a.status === "idle") && ctx.now - Date.parse(r.at) > 60_000)
         stop(`agent ${name(a)} stopped without a report`);
       continue;
     }
 
     // Someone else on it (the user, or an agent he's driving): leave it be.
-    if (it.agents.some((a) => a.status === "working" || a.status === "blocked")) continue;
+    if (it.agents.some((a) => a.status === "working" || a.status === "blocked" || isResuming(a))) continue;
     // The PR's own session: on its branch, or in a tab named for it (a worktree's local branch can differ).
     const named = new RegExp(`\\b${p.repo.split("/").pop()!.replace(/[.-]/g, "\\$&")}#${p.number}\\b`);
     const owner = it.agents.find((a) => a.branch === p.branch || a.upstream === p.branch) ?? it.agents.find((a) => named.test(a.label)) ?? null;

@@ -42,6 +42,8 @@
 
 **Agent**: A Claude session running in a herdr tab. It belongs to the work item of its worktree's branch, else the one whose key is in its tab label, else it is a work item of its own, named by the tab label. An agent waiting for input puts its work item in My turn.
 
+**Cut off**: An agent whose last turn ended on a lost connection (the network dropped, or the Mac slept), not at its own end. The control room tells it to continue once Claude answers again, at most 3 times and only within a day. Until then its work item stays out of My turn. After that it is in My turn, with the error. A login error or a usage limit is not a cut-off.
+
 **Signal**: What a new piece of work starts from. It is anything that points at a problem or a request: an issue in a tracker, an error report, a session replay, a log line. A project chooses its sources. Starting from a signal opens an agent on it. A signal with no key of its own gets a work item named by its tab label, until an issue or a branch claims it.
 
 **Suggestion**: Work the control room proposes to the user. It is not a work item until the user picks it up. A project sets its sources and their order. The last source is Architecture findings. A pickup takes it out of the list and makes it a work item, and it comes back only when the issue is unassigned and not started 14 days later.

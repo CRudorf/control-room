@@ -948,6 +948,11 @@ function AgentPane({ agents, item, expand }: { agents: Agent[]; item: WorkItem; 
           ))}</div>
         )}
         <div className="meta">{a.machine && <span className="mach" title={`Runs on ${a.machine}`}>{a.machine}</span>}{a.workspaceLabel} · {a.label}{a.branch ? ` · ${a.branch}` : ""}{a.task && <> · <span title={TASK_FROM[a.taskFrom ?? "label"]}>{TASK_TEXT[a.task]}</span></>}</div>
+        {a.cutOff && (
+          <div className="spent">
+            <b>Cut off:</b> {a.cutOff.why}{a.cutOff.resumes ? " · the control room tells it to continue once Claude answers" : " · tell it to continue, or close it"}
+          </div>
+        )}
         {a.spent && (
           <div className="spent">
             <b>Spent:</b> {a.spent.reason}{a.spent.output ? <> · <span className="mono">{a.spent.output}</span></> : null}

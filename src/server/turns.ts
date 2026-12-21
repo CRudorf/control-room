@@ -35,7 +35,7 @@ export function agentChat(a: Pick<Agent, "session" | "cwd">): ChatEntry[] {
 }
 
 /** The end of a file: enough for the last few turns without reading a long session whole. */
-function tail(path: string, bytes = 512 * 1024): string {
+export function tail(path: string, bytes = 512 * 1024): string {
   const size = statSync(path).size, from = Math.max(0, size - bytes), buf = Buffer.alloc(size - from);
   const fd = openSync(path, "r");
   try { readSync(fd, buf, 0, buf.length, from); } finally { closeSync(fd); }
