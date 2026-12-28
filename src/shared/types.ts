@@ -548,3 +548,18 @@ export type VisualMeta = {
   reason?: string;
 };
 export type VisualDetail = { meta: VisualMeta; text: Record<string, string> };
+
+/** GLOSSARY: Draft. What the user edits; every value goes to the ticket command as written. */
+export type DraftFields = {
+  title: string; body: string; type: string; labels: string; points: string;
+  /** active, none, or a sprint id. */
+  sprint: string;
+  /** me, or empty for nobody. */
+  assignee: string; status: string; repo: string; rank: number | null;
+  /** The user's own note. Never sent. */
+  note: string;
+};
+/** creating: the command is running. unsure: it ended without saying whether it made the ticket. */
+export type DraftState = "draft" | "held" | "creating" | "unsure" | "created";
+export type TicketDraft = DraftFields & { id: string; rev: number; state: DraftState; key: string | null; problem: string | null; updatedAt: string };
+export type DraftsView = { drafts: TicketDraft[]; repos: string[]; repo: string | null; canCreate: boolean; dev: boolean; statuses: string[]; types: string[]; labels: string[] };

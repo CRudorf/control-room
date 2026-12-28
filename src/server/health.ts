@@ -1,5 +1,6 @@
 // Machine health: memory per herdr pane (everything running under its shell) and how much the
 // machine has free, so a heavy tab can be closed before macOS starts killing dev stacks.
+import { freemem, totalmem } from "node:os";
 import { tuning } from "./settings";
 
 const sh = async (cmd: string[]) => {
@@ -44,6 +45,12 @@ let machineCache: { at: number; m: Machine } | null = null;
 /** Total memory and macOS's own "memory free percentage". Cached for a minute. */
 export async function machine(): Promise<Machine> {
   if (machineCache && Date.now() - machineCache.at < 60_000) return machineCache.m;
+  if (process.platform === "win32") {
+    const freePct = Math.round((freemem() / totalmem()) * 100);
+    const m = { totalGb: Math.round(totalmem() / 2 ** 30), freePct, low: freePct < tuning.lowMemoryPct() };
+    machineCache = { at: Date.now(), m };
+    return m;
+  }
   const total = Number((await sh(["sysctl", "-n", "hw.memsize"])).trim()) || 0;
   const pct = (await sh(["memory_pressure", "-Q"])).match(/free percentage: (\d+)%/)?.[1];
   const freePct = pct ? Number(pct) : null;

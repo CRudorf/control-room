@@ -1,7 +1,7 @@
 // Writes on the user's PRs (Action flows). Teammate-visible ones arrive here already confirmed in a
 // preview sheet. Every write leaves an action record; a dev server records and sends nothing.
 import type { PrRow } from "../shared/types";
-import { PRS } from "./config";
+import { PRS, PYTHON } from "./config";
 import { db } from "./db";
 import { read as run, write as act } from "./runner";
 
@@ -38,14 +38,14 @@ export function restack(ctx: Ctx, p: PrRow, parentBranch: string, parentRef: str
 
 /** prs.py's `addressed` mark: the reviewer knows; the ball is theirs. */
 export function markAddressed(ctx: Ctx, p: PrRow, note: string) {
-  return act(ctx, "mark-addressed", ref(p), () => run(["python3", PRS, "mark", ref(p), "addressed", note]).then(() => "marked"));
+  return act(ctx, "mark-addressed", ref(p), () => run([...PYTHON, PRS, "mark", ref(p), "addressed", note]).then(() => "marked"));
 }
 
 /** Asks reviewers again (notifies them), then marks the PR addressed. */
 export async function rerequest(ctx: Ctx, p: PrRow, reviewers: string[]) {
   const r = await act(ctx, "rerequest", `${ref(p)} → ${reviewers.join(", ")}`, () =>
     run(["gh", "api", "-X", "POST", `repos/${p.repo}/pulls/${p.number}/requested_reviewers`, "--input", "-"], { input: JSON.stringify({ reviewers }) }).then(() => "requested"));
-  await act(ctx, "mark-addressed", ref(p), () => run(["python3", PRS, "mark", ref(p), "addressed", "re-requested from the control room"]).then(() => "marked"));
+  await act(ctx, "mark-addressed", ref(p), () => run([...PYTHON, PRS, "mark", ref(p), "addressed", "re-requested from the control room"]).then(() => "marked"));
   return r;
 }
 
@@ -60,7 +60,7 @@ export async function postReplies(ctx: Ctx, p: PrRow, replies: Reply[]) {
       return r.resolve ? "replied and resolved" : "replied";
     }, { drafted: r.body, detail: r }));
   }
-  await act(ctx, "mark-addressed", ref(p), () => run(["python3", PRS, "mark", ref(p), "addressed", "replied from the control room"]).then(() => "marked"));
+  await act(ctx, "mark-addressed", ref(p), () => run([...PYTHON, PRS, "mark", ref(p), "addressed", "replied from the control room"]).then(() => "marked"));
   return results;
 }
 

@@ -19,7 +19,8 @@ fp=$( { git rev-parse HEAD; git status --porcelain; git diff; } 2>/dev/null | sh
 if [ -f "$fp_file" ] && [ "$(cat "$fp_file")" = "$fp" ]; then exit 0; fi
 printf '%s' "$fp" > "$fp_file" 2>/dev/null || true
 
-json() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n\r\t'; }
+# Sets REPLY to the text as the inside of a JSON string. Built-ins only: starting a program is slow on Windows.
+json() { local bs='\' q='"'; REPLY=${1//"$bs"/"$bs$bs"}; REPLY=${REPLY//"$q"/"$bs$q"}; REPLY=${REPLY//[$'\n\r\t']/}; }
 
 dir="${CR_CHECKS_DIR:-$HOME/.config/control-room/checks}"
 repo=$(basename "$(git remote get-url origin 2>/dev/null || printf '%s' "$root")" .git)
@@ -28,8 +29,9 @@ name=$(printf '%s__%s' "$repo" "$branch" | tr '/' '_')
 # record ok running commands: the board shows the checks as running until the result replaces this.
 record() {
   [ -d "$dir" ] || return 0
+  local r b; json "$repo"; r=$REPLY; json "$branch"; b=$REPLY
   printf '{"repo":"%s","branch":"%s","sha":"%s","at":"%s","ok":%s,"running":%s,"commands":[%s]}\n' \
-    "$(json "$repo")" "$(json "$branch")" "$(git rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" > "$dir/$name.json.tmp" \
+    "$r" "$b" "$(git rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" > "$dir/$name.json.tmp" \
     && mv "$dir/$name.json.tmp" "$dir/$name.json"
 }
 record true true ""
@@ -41,7 +43,8 @@ while IFS= read -r cmd || [ -n "$cmd" ]; do
   case "$cmd" in ''|'#'*) continue ;; esac
   out=$(bash -c "$cmd" 2>&1)
   code=$?
-  ran="$ran${ran:+,}{\"command\":\"$(json "$cmd")\",\"exit\":$code}"
+  json "$cmd"
+  ran="$ran${ran:+,}{\"command\":\"$REPLY\",\"exit\":$code}"
   if [ "$code" -ne 0 ]; then
     ok=false
     failed="$failed\$ $cmd (exit $code)

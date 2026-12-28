@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkLine, checksFor, readCheck, reposWithoutChecks, checkHookPrompt } from "./checks";
 
+// Each test starts git and the hook a few times, and starting a program on a busy Windows machine can take 100 times what it takes on a Mac.
+setDefaultTimeout(30_000);
 const HOOK = resolve(import.meta.dir, "../../scripts/stop-check.sh");
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd });
 function repo(checks: string) {

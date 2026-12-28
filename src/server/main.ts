@@ -50,6 +50,7 @@ import { guidePage, linkGuide, promoteGuide } from "./guides";
 import type { HeldReply } from "../shared/types";
 import { archAgentPrompt, dismissSuggestion, judgeSuggestions, pickupSuggestion, type PickupSteps, runArchitecture, startSuggestions, suggestionsView, syncSuggestions } from "./suggestions";
 import { docsView, reviewDoc } from "./docs";
+import { createTicket, draft, draftsView, previewDraft, recoverDrafts, saveDraft, settleDraft, startPrompt } from "./drafts";
 import { pageRoutes } from "./page";
 import { agentChat, agentTurn, withTitles } from "./turns";
 import { dialogOf } from "./transcript";
@@ -402,6 +403,24 @@ const server = Bun.serve({
         catch (e) { return Response.json({ error: (e as Error).message }, { status: 400 }); }
       }),
     },
+    "/api/drafts": api(() => Response.json(draftsView())),
+    "/api/drafts/:op": { POST: api(async (req) => {
+      const op = (req as Request & { params: { op: string } }).params.op;
+      const b = await req.json();
+      try {
+        if (op === "save") return Response.json({ draft: saveDraft(b) });
+        if (op === "preview") return Response.json(await previewDraft(String(b.id)));
+        if (op === "create") { const r = await createTicket(String(b.id), Number(b.rev)); void refresh(); return Response.json(r); }
+        if (op === "settle") return Response.json({ draft: settleDraft(String(b.id), b.key ? String(b.key).trim().toUpperCase() : null) });
+        if (op === "start") {
+          const d = draft(String(b.id));
+          if (!d.key) throw new Error("create the ticket first");
+          if (!d.repo) throw new Error("pick the repo first");
+          return Response.json(await startAgent({ item: d.key, repo: d.repo, pr: null, kind: "custom", prompt: startPrompt(d.key, d.title), edited: false }));
+        }
+        return Response.json({ error: "no such action" }, { status: 404 });
+      } catch (e) { return Response.json({ error: (e as Error).message }, { status: 400 }); }
+    }) },
     "/api/suggestions": api(() => Response.json(suggestionsView())),
     "/api/suggestions/judge": { POST: api(async () => Response.json(await judgeSuggestions("suggestions view"))) },
     "/api/suggestions/architecture": { POST: api(async () => Response.json(await runArchitecture("suggestions view", archStart))) },
@@ -770,6 +789,7 @@ const server = Bun.serve({
 });
 
 console.log(`control room on http://${server.hostname}:${server.port}${DEV ? " (dev)" : ""}`);
+recoverDrafts();
 start();
 startHistory();
 startShipped();

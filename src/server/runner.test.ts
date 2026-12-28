@@ -91,7 +91,7 @@ describe("callers write through the runner", () => {
     const f = fake();
     setAdapter(f.adapter, false);
     expect(await markAddressed({ item: "i", trigger: "detail" }, pr, "seen")).toBe("marked");
-    expect(f.calls[0].slice(2)).toEqual(["mark", "acme/widgets#7", "addressed", "seen"]);
+    expect(f.calls[0].slice(f.calls[0].findIndex((x) => x.endsWith("prs.py")) + 1)).toEqual(["mark", "acme/widgets#7", "addressed", "seen"]);
     expect(last()).toMatchObject({ action: "mark-addressed", sent: "acme/widgets#7", result: "marked" });
   });
 

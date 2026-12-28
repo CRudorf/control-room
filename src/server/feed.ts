@@ -9,7 +9,7 @@ import type { Dependency, Move, PrRow, Snapshot } from "../shared/types";
 import { prRef } from "../shared/types";
 import { complexityOf, effortOf } from "../shared/effort";
 import { lessonsFor } from "./lessons";
-import { DEV, POLL, PRS } from "./config";
+import { DEV, POLL, PRS, PYTHON } from "./config";
 import { every } from "./every";
 import { db, load, save } from "./db";
 import { note as record, read, write } from "./runner";
@@ -226,7 +226,7 @@ async function recordGone(gone: PrRow[]) {
   }
 }
 
-const prsCmd = (...args: string[]) => read(["python3", PRS, ...args]);
+const prsCmd = (...args: string[]) => read([...PYTHON, PRS, ...args]);
 
 /** Hides PRs, or whole repos, through prs.py's exclude list, and drops them from the board now. */
 export async function remove(item: string, keys: string[], why: string) {
@@ -418,11 +418,10 @@ export function publish() {
   if ((polledThisRun || !POLL) && (h.up || h.error)) {
     announce(s.items);
     recordPlaces(s.items);
-    tellAgents(s.items);
-    closeHandedReviewers(s.items);
-    sweepSpent(s, publish);
+    if (tuning.acts()) { tellAgents(s.items); closeHandedReviewers(s.items); sweepSpent(s, publish); }
     noteSessions(s.items);
     recordBounces(jiraIssues().values(), branchesFor, mergedPrs);
+    if (tuning.acts()) {
     void cycle(s.items, !!s.machine?.low, publish);
     void startGuides(s.items, !!s.machine?.low, publish);
     // A PR that starts conflicting gets an agent on the merge; it commits locally and asks before pushing.
@@ -430,6 +429,7 @@ export function publish() {
       const t = tasksFor(it).find((x) => x.kind === "conflicts" && x.pr === prRef(p));
       if (t) await startAgent({ item: it.id, repo: p.repo, pr: t.pr, kind: "conflicts", prompt: t.prompt, edited: false });
     });
+    }
     // A wake has been announced: the park is over.
     for (const it of s.items) if (it.park?.woke) db.query("DELETE FROM parked WHERE item = ?").run(it.id);
     // So has a lifted dependency.

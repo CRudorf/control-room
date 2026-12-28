@@ -46,6 +46,8 @@
 
 **Suggestion**: Work the control room proposes to the user. It is not a work item until the user picks it up. A project sets its sources and their order. The last source is Architecture findings. A pickup takes it out of the list and makes it a work item, and it comes back only when the issue is unassigned and not started 14 days later.
 
+**Draft**: A ticket the user is still deciding on, kept in the control room and not in the tracker. It holds the text and the fields the ticket will have. Creating it sends it to the tracker once, and the ticket takes over: the draft can no longer be edited. A draft on hold can't be created. A session that finds work worth a ticket adds a draft with `bun run draft <file>`; it doesn't create the ticket.
+
 **Handoff**: Giving a work item's next step to an agent: fixing feedback on the user's PR, or drafting a review of someone else's.
 
 **Primary action**: The one move a work item offers on ⏎, chosen by what's most urgent on it.

@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Run } from "../shared/types";
-import { JIRA } from "./config";
+import { jiraCmd } from "./jira";
 import { load, save } from "./db";
 import { note, read, write } from "./runner";
 import { errorKey } from "./workitems";
@@ -57,5 +57,5 @@ export async function postComment(run: Run, file: string, trackerKey: string, it
   if (!dir || file.includes("/")) throw new Error("no such file in the run");
   const text = readFileSync(join(dir, file), "utf8").trim();
   return write({ item, trigger: "run review" }, "jira-comment", `${trackerKey} from ${file}`,
-    () => read(["python3", JIRA, "comment", trackerKey, text]).then(() => "posted"));
+    () => read([...jiraCmd(), "comment", trackerKey, text]).then(() => "posted"));
 }

@@ -7,12 +7,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { Suggestion, SuggestionsView, SuggestSource, Verdict, WorkItem } from "../shared/types";
-import { JIRA, POLL, ROOT, STATE_DIR } from "./config";
+import { POLL, ROOT, STATE_DIR } from "./config";
 import { every } from "./every";
 import { load, save } from "./db";
 import { isDev, note, read, type Ctx } from "./runner";
 import { SETTINGS, tuning } from "./settings";
-import { assignToMe, moveIssue } from "./jira";
+import { assignToMe, jiraCmd, moveIssue } from "./jira";
 import { assignIssue, repoOfKey, syncTracker, trackerKind } from "./tracker";
 import { prFacts } from "./history";
 import { weekOf } from "./metrics";
@@ -170,7 +170,7 @@ export async function syncSuggestions(): Promise<void> {
   try {
     const all: Raw[] = [];
     for (const p of projects) {
-      const out = await read(["python3", JIRA, "suggest", "--project", p, "--sprints", sprints.join(","), "--label", label, "--max", "20"]);
+      const out = await read([...jiraCmd(), "suggest", "--project", p, "--sprints", sprints.join(","), "--label", label, "--max", "20"]);
       all.push(...(JSON.parse(out).issues as Raw[]));
     }
     all.push(...await syncTracker());
@@ -307,7 +307,7 @@ export function startSuggestions(items: () => WorkItem[], changed: () => void, a
     const now = new Date();
     if (now.getHours() >= tuning.suggestionsFrom()) {
       const day = now.toDateString();
-      if (load<string>("suggest_judged_day") !== day) { save("suggest_judged_day", day); await judgeSuggestions("schedule"); }
+      if (tuning.acts() && load<string>("suggest_judged_day") !== day) { save("suggest_judged_day", day); await judgeSuggestions("schedule"); }
       if (tuning.scheduled() && now.getDay() === 1 && load<ArchRun>("suggest_arch")?.week !== weekOf(now.toISOString()))
         await runArchitecture("schedule", arch).catch((e) => log("architecture pass failed:", (e as Error).message));
     }

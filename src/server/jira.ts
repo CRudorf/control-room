@@ -2,17 +2,20 @@ import { SETTINGS, tuning } from "./settings";
 // The Jira feed: The user's In Progress issues and the status of every Jira key on the board, through
 // jira.py (ADR 0001), on the Settings page's Jira interval. Transitions go through jira.py too.
 import type { Issue } from "../shared/types";
-import { JIRA, POLL } from "./config";
+import { JIRA, POLL, PYTHON } from "./config";
 import { every } from "./every";
 import { load, save } from "./db";
 import { read, write, type Ctx } from "./runner";
+
+/** jira.py's command line. Its login comes from the project's `jiraEnvFile` when there is one, read by uv and never by this server. */
+export const jiraCmd = () => SETTINGS.jiraEnvFile ? ["uv", "run", "--no-project", "--env-file", SETTINGS.jiraEnvFile, "python", JIRA] : [...PYTHON, JIRA];
 
 let issues = new Map<string, Issue>((load<Issue[]>("jira") ?? []).map((i) => [i.key, i]));
 let error: string | null = null;
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 async function jira(...args: string[]): Promise<string> {
-  try { return await read(["python3", JIRA, ...args]); }
+  try { return await read([...jiraCmd(), ...args]); }
   catch (e) { throw new Error((e as Error).message.replace(/^jira: /, "").slice(0, 300)); }
 }
 

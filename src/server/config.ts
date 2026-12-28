@@ -26,5 +26,9 @@ export const ROOT = resolve(import.meta.dir, "../..");
 export const PRS = join(ROOT, "scripts", "prs.py");
 export const JIRA = join(ROOT, "scripts", "jira.py");
 
+// How a script starts. On Windows `python3` is often the Store's stub, which never returns, so uv finds one there.
+export const PYTHON = process.platform === "win32" ? ["uv", "run", "--no-project", "python"] : ["python3"];
+if (process.platform === "win32") process.env.PYTHONUTF8 = "1";
+
 
 mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });

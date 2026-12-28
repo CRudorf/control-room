@@ -5,16 +5,16 @@ import { DEV } from "./config";
 import { db } from "./db";
 
 export type Spawned = { out: string; err: string; code: number };
-export type SpawnOpts = { input?: string; env?: Record<string, string | undefined>; stderr?: "ignore"; signal: AbortSignal };
+export type SpawnOpts = { input?: string; cwd?: string; env?: Record<string, string | undefined>; stderr?: "ignore"; signal: AbortSignal };
 export type Adapter = (cmd: string[], opts: SpawnOpts) => Promise<Spawned>;
-export type ReadOpts = { input?: string; timeoutMs?: number; stderr?: "ignore"; env?: Record<string, string | undefined> };
+export type ReadOpts = { input?: string; cwd?: string; timeoutMs?: number; stderr?: "ignore"; env?: Record<string, string | undefined> };
 export type Ctx = { item: string | null; trigger: string };
 
 const bunSpawn: Adapter = async (cmd, o) => {
   const proc = Bun.spawn(cmd, {
     stdin: o.input ? new Blob([o.input]) : "ignore", stdout: "pipe", stderr: o.stderr === "ignore" ? "ignore" : "pipe",
     // Bun.spawn's default is the environment at startup, without what config.ts set for this project.
-    env: o.env ?? process.env,
+    env: o.env ?? process.env, cwd: o.cwd,
   });
   o.signal.addEventListener("abort", () => proc.kill());
   const [out, err, code] = await Promise.all([
@@ -34,8 +34,8 @@ export function setAdapter(fake: Adapter | null, devFlag: boolean = DEV) {
 /** Whether writes are only recorded (a dev server, or a test that says so). */
 export const isDev = () => dev;
 
-/** Runs a command and returns its stdout. Throws on a non-zero exit or after the timeout. */
-export async function read(cmd: string[], opts: ReadOpts = {}): Promise<string> {
+/** Runs a command and returns how it ended, whatever its exit code. Throws after the timeout. */
+export async function run(cmd: string[], opts: ReadOpts = {}): Promise<Spawned> {
   const ms = opts.timeoutMs ?? 60_000;
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,12 +43,17 @@ export async function read(cmd: string[], opts: ReadOpts = {}): Promise<string> 
     timer = setTimeout(() => { reject(new Error(`${cmd[0]} timed out after ${ms} ms`)); ac.abort(); }, ms);
   });
   try {
-    const { out, err, code } = await Promise.race([adapter(cmd, { input: opts.input, env: opts.env, stderr: opts.stderr, signal: ac.signal }), timeout]);
-    if (code !== 0) throw new Error(err.trim().split("\n").slice(-3).join(" ") || `${cmd[0]} exited ${code}`);
-    return out;
+    return await Promise.race([adapter(cmd, { input: opts.input, cwd: opts.cwd, env: opts.env, stderr: opts.stderr, signal: ac.signal }), timeout]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Runs a command and returns its stdout. Throws on a non-zero exit or after the timeout. */
+export async function read(cmd: string[], opts: ReadOpts = {}): Promise<string> {
+  const { out, err, code } = await run(cmd, opts);
+  if (code !== 0) throw new Error(err.trim().split("\n").slice(-3).join(" ") || `${cmd[0]} exited ${code}`);
+  return out;
 }
 
 const insert = db.query(`INSERT INTO action_records (at, work_item, action, trigger, drafted, sent, result, detail, dry_run)

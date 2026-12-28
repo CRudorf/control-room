@@ -82,7 +82,8 @@ describe("pickupSuggestion", () => {
     setAdapter(f.adapter, false);
     const started: string[] = [];
     await pickupSuggestion("ABC-5", "widgets", { start: async (k, r) => started.push(`${k}@${r}`), agent: async () => null, refresh: () => {} });
-    expect(f.calls.map((c) => c.slice(2))).toEqual([["assign", "ABC-5", "me"], ["transition", "ABC-5", "In Progress"]]);
+    // What follows the script: how Python starts depends on the machine.
+    expect(f.calls.map((c) => c.slice(c.findIndex((x) => x.endsWith("jira.py")) + 1))).toEqual([["assign", "ABC-5", "me"], ["transition", "ABC-5", "In Progress"]]);
     expect(started).toEqual(["ABC-5@widgets"]);
     const rows = db.query<{ action: string; result: string; dry_run: number }, []>("SELECT action, result, dry_run FROM action_records WHERE work_item = 'ABC-5' ORDER BY id").all();
     expect(rows).toEqual([{ action: "jira-assign", result: "assigned", dry_run: 0 }, { action: "jira-transition", result: "moved", dry_run: 0 }]);

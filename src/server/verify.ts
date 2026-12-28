@@ -249,10 +249,13 @@ const freePort = () => new Promise<number>((res, rej) => {
   s.listen(0, "127.0.0.1", () => { const a = s.address(); const p = typeof a === "object" && a ? a.port : 0; s.close(() => res(p)); });
 });
 
+/** A command through the user's login shell, which sets the PATH that launchd leaves out. Windows has neither, so there it runs as it is. */
+const inShell = (cmd: string[]) => (process.platform === "win32" ? cmd : ["/bin/zsh", "-lc", 'exec "$@"', "--", ...cmd]);
+
 /** Runs one setup command in the user's login shell, so uv and npm resolve under launchd. Output is added to the end of the log. */
 export async function sh(cmd: string[], cwd: string, log: string, env: Record<string, string> = {}) {
   const fd = openSync(log, "a");
-  const p = Bun.spawn(["/bin/zsh", "-lc", 'exec "$@"', "--", ...cmd], { cwd, env: { ...process.env, ...env }, stdout: fd, stderr: fd });
+  const p = Bun.spawn(inShell(cmd), { cwd, env: { ...process.env, ...env }, stdout: fd, stderr: fd });
   const code = await p.exited.finally(() => closeSync(fd));
   if (code !== 0) throw new Error(`${cmd.join(" ")} exited ${code}. See ${basename(log)}`);
 }
@@ -312,7 +315,7 @@ async function bringUp(r0: VerifyRun, p: Profile, clone: string, o: Parameters<t
   for (const c of p.setup) { step(c.join(" ")); await sh(c.map((x) => fill(x, vars)), worktree, join(dir, "setup.log")); }
   step("server");
   const env = Object.fromEntries(Object.entries(p.env ?? {}).map(([k, v]) => [k, fill(v, vars)]));
-  const server = Bun.spawn(["/bin/zsh", "-lc", 'exec "$@"', "--", ...p.start], { cwd: worktree, env: { ...process.env, ...env }, stdout: Bun.file(join(dir, "server.log")), stderr: Bun.file(join(dir, "server.log")) });
+  const server = Bun.spawn(inShell(p.start), { cwd: worktree, env: { ...process.env, ...env }, stdout: Bun.file(join(dir, "server.log")), stderr: Bun.file(join(dir, "server.log")) });
   const url = `http://127.0.0.1:${port}`;
   step("waiting for the app", { pid: server.pid, url });
   for (let i = 0; ; i++) {
@@ -359,7 +362,9 @@ export async function stopRun(ctx: Ctx, id: string, o: { replaced?: boolean } = 
   if (!r) throw new Error("no such run");
   for (const stop of o.replaced ? [] : stopCommands(r, profileFor))
     await sh(stop.map((x) => fill(x, { dir: dirOf(id), id })), dirOf(id), join(dirOf(id), "setup.log")).catch((e) => note(ctx, "verify-stop", id, (e as Error).message.slice(0, 200)));
-  if (r.port) await read(["/bin/sh", "-c", `lsof -ti tcp:${r.port} | xargs kill 2>/dev/null; true`]).catch(() => {});
+  // The app can be a child of what was started (uv, npm): on Windows the whole tree goes, by the pid this run recorded.
+  if (process.platform === "win32") { if (r.pid && alive(r.pid)) await read(["taskkill", "/PID", String(r.pid), "/T", "/F"]).catch(() => {}); }
+  else if (r.port) await read(["/bin/sh", "-c", `lsof -ti tcp:${r.port} | xargs kill 2>/dev/null; true`]).catch(() => {});
   if (r.pid && alive(r.pid)) { try { process.kill(r.pid); } catch {} }
   if (r.worktree && existsSync(r.worktree)) await read(["git", "-C", repoPath(r.repo), "worktree", "remove", "--force", r.worktree]).catch(() => {});
   save({ ...r, state: "stopped", step: null, pid: null, stoppedAt: new Date().toISOString() });

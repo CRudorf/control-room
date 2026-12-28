@@ -9,6 +9,7 @@ import { SIZE_LABEL, type EffortSize } from "../shared/effort";
 import { VerifyStrip } from "./verify";
 import { workLines } from "../shared/branches";
 import { Cleanup } from "./cleanup";
+import { Drafts } from "./drafts";
 import { Routines } from "./routines";
 import { StartAgent } from "./handoff";
 import { Curate, SelfReview } from "./review";
@@ -71,10 +72,11 @@ type Group = { key: string; title: string; lane?: Lane; collapsed?: boolean; ite
 /** `?world` opens the World in its skin, for a link (add `&demo` for a busy town). */
 const WORLD_LINK = new URLSearchParams(location.search).has("world");
 
-type Page = "work" | "sessions" | "finished" | "metrics" | "docs" | "tidy" | "history" | "removed" | "cleanup" | "routines" | "settings" | "world";
+type Page = "work" | "drafts" | "sessions" | "finished" | "metrics" | "docs" | "tidy" | "history" | "removed" | "cleanup" | "routines" | "settings" | "world";
 /** The pages in the nav strip. */
 const NAV: { p: Page; label: string; k: string; title: string }[] = [
   { p: "work", label: "Work", k: "esc", title: "Your work items" },
+  { p: "drafts", label: "Drafts", k: "y", title: "Tickets to edit before they go to the tracker" },
   { p: "sessions", label: "Sessions", k: "c", title: "Every Claude session in herdr, work item or not" },
   { p: "finished", label: "Finished", k: "v", title: "Work that finished, day by day" },
   { p: "metrics", label: "Metrics", k: "i", title: "Output and friction, week by week" },
@@ -90,7 +92,7 @@ const MORE: { p: Page; label: string; k: string; title: string }[] = [
   { p: "world", label: "World", k: "w", title: "Walk round a town of your work" },
   { p: "settings", label: "Settings", k: ",", title: "Skin, theme, project, polling, agents and schedule" },
 ];
-const PAGE_KEYS: Record<string, Page> = { v: "finished", c: "sessions", i: "metrics", d: "docs", t: "tidy", h: "history", e: "removed", u: "cleanup", q: "routines", ",": "settings" };
+const PAGE_KEYS: Record<string, Page> = { y: "drafts", v: "finished", c: "sessions", i: "metrics", d: "docs", t: "tidy", h: "history", e: "removed", u: "cleanup", q: "routines", ",": "settings" };
 
 export function App() {
   const { snap, status, refresh } = useFeed();
@@ -272,8 +274,8 @@ export function App() {
       if (e.key === "S" || (e.key === "s" && !nextMode)) { setStartBox({ text: "" }); e.preventDefault(); return; }
       // Docs: d again closes it; its own handler takes esc.
       if (doc) { if (e.key === "d") { back(); e.preventDefault(); } return; }
-      if (e.key === "n" && !tidy && !hist && !rem && !met && !ses && page !== "cleanup" && page !== "routines") { setNextMode((x) => !x); setCur(null); e.preventDefault(); return; }
-      if (nextMode && !tidy && !hist && !rem && !met && !ses && page !== "cleanup" && page !== "routines") {
+      if (e.key === "n" && !tidy && !hist && !rem && !met && !ses && page !== "cleanup" && page !== "routines" && page !== "drafts") { setNextMode((x) => !x); setCur(null); e.preventDefault(); return; }
+      if (nextMode && !tidy && !hist && !rem && !met && !ses && page !== "cleanup" && page !== "routines" && page !== "drafts") {
         const qi = cur ? nextIds.indexOf(cur) : -1;
         const k = e.key;
         let took = true;
@@ -289,7 +291,7 @@ export function App() {
         if (took) { e.preventDefault(); return; }
       }
       // Tidy, History, Removed and Metrics: their keys switch between them or back to the board; they handle esc.
-      if (tidy || hist || rem || met || ses || page === "cleanup" || page === "routines" || page === "settings" || page === "world") {
+      if (tidy || hist || rem || met || ses || page === "cleanup" || page === "routines" || page === "drafts" || page === "settings" || page === "world") {
         // Under a skin with the World, w opens it and closes it again.
         const p = PAGE_KEYS[e.key] ?? (e.key === "w" && skinOf(skin).world ? "world" : undefined);
         if (p) go(p);
@@ -326,6 +328,7 @@ export function App() {
       else if (k === "t") open("tidy");
       else if (k === "u") open("cleanup");
       else if (k === "q") open("routines");
+      else if (k === "y") open("drafts");
       else if (k === ",") open("settings");
       else if (k === "h") open("history");
       else if (k === "i") open("metrics");
@@ -398,6 +401,8 @@ export function App() {
           <div className="notice"><p>This browser isn't signed in to the control room.</p><p>Run <code>bun run open</code> in the control-room checkout.</p></div>
         ) : doc ? (
           <Docs onClose={back} />
+        ) : page === "drafts" ? (
+          <Drafts onClose={back} />
         ) : page === "routines" ? (
           <Routines onClose={back} />
         ) : page === "cleanup" ? (
@@ -526,7 +531,7 @@ const KEYS: [string, string][] = [
   ["p", "park the selected item (again to unpark)"], ["x", "remove the selected item's PRs"], ["b", "dependency a PR on another PR or a step"], ["l", "move a PR into another item, or out"], ["o", "take over someone else's PR (review requests)"], ["e", "Removed: the remove list"],
   ["/", "filter by text"], ["g", "group by lane, repo or effort (your work to ship, in points)"], ["f", "focus mode"], ["z", "expand a pane to the whole work area (again, or esc, for the default view)"],
   ["a", "start an agent on the selected item"], ["m", "mark the selected item's feedback addressed"], ["w", "wait on the author (review requests)"], ["⌘⏎", "start it, from the agent sheet"],
-  ["t", "Tidy herdr tabs"], ["q", "Routines: daily and weekly runs"], ["h", "History"], ["v", "Finished"], ["i", "Metrics"], ["c", "Sessions: every Claude session"], ["d", "Docs: glossary, ADRs and statecharts"], [",", "Settings: look, project, PRs, polling, agents, schedule"], ["w", "World: the board as a place to walk round"], ["r", "refresh from GitHub now"],
+  ["t", "Tidy herdr tabs"], ["q", "Routines: daily and weekly runs"], ["y", "Drafts: tickets not in the tracker yet"], ["h", "History"], ["v", "Finished"], ["i", "Metrics"], ["c", "Sessions: every Claude session"], ["d", "Docs: glossary, ADRs and statecharts"], [",", "Settings: look, project, PRs, polling, agents, schedule"], ["w", "World: the board as a place to walk round"], ["r", "refresh from GitHub now"],
   ["?", "this list"], ["esc", "back / clear filters"],
 ];
 

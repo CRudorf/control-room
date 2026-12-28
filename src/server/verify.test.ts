@@ -89,7 +89,9 @@ test("stopping a round clears each machine its change ran on, once; a local roun
 test("each setup command adds to the log instead of writing over it", async () => {
   const dir = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "vlog-"));
   const log = `${dir}/setup.log`;
-  await sh(["echo", "first command"], dir, log);
-  await sh(["echo", "second"], dir, log);
+  // Bun itself, so the test needs no shell built-in.
+  const say = (s: string) => [process.execPath, "-e", `console.log(${JSON.stringify(s)})`];
+  await sh(say("first command"), dir, log);
+  await sh(say("second"), dir, log);
   expect(require("node:fs").readFileSync(log, "utf8")).toBe("first command\nsecond\n");
 });

@@ -23,6 +23,10 @@ export type Settings = {
   flow?: Flow; aws?: boolean; awsMfaScript?: string; pickupHint?: string; org?: string; sentryOrg?: string;
   jiraProjects?: string[]; jiraSuggestSprints?: string[]; jiraSuggestLabel?: string; tracker?: { kind: "github"; repos: string[] };
   prs?: { botPattern?: string };
+  /** An env file with JIRA_URL, JIRA_EMAIL and JIRA_API_TOKEN, for jira.py. Without it, jira.py reads its own config. */
+  jiraEnvFile?: string;
+  /** How a draft becomes a ticket (drafts.ts). `command` gets a ticket file as its last argument, and `--dry-run` for a preview. */
+  tickets?: { command: string[]; cwd?: string; repo?: string; statuses?: string[]; types?: string[]; labels?: string[]; startHint?: string };
   machines?: Machine[];
 } & { [S in KnobSection]?: Record<string, number> };
 
@@ -57,6 +61,7 @@ export const KNOBS: Knob[] = [
   { section: "polling", key: "mergedMin", label: "Merged PRs", help: "Asks GitHub for PRs merged into the last stage, one call per repo.", unit: "min", def: 2, min: 1, max: 60 },
   { section: "polling", key: "herdrSec", label: "herdr", help: "Reads every session again, on top of herdr's live events.", unit: "s", def: 30, min: 10, max: 600 },
   { section: "polling", key: "usageMin", label: "Token usage", help: "Scans session transcripts for new turns.", unit: "min", def: 10, min: 2, max: 240 },
+  { section: "agents", key: "acts", label: "Acts on its own", help: "1 lets the control room start agents, message sessions and close finished ones without being asked. 0 leaves every session alone until you press something.", unit: "on", def: 1, min: 0, max: 1 },
   { section: "agents", key: "newPerCycle", label: "New agents per cycle", help: "The most agents one review-loop cycle starts. Sessions already on a PR don't count.", unit: "agents", def: 3, min: 1, max: 10 },
   { section: "agents", key: "reviewRounds", label: "Review rounds", help: "Rounds the review loop runs on a PR before it stops and hands it back to you.", unit: "rounds", def: 3, min: 1, max: 10 },
   { section: "agents", key: "roundHours", label: "Round time limit", help: "A round with no report after this long stops the loop.", unit: "h", def: 3, min: 1, max: 24 },
@@ -87,6 +92,8 @@ export const tuning = {
   mergedMs: () => knob("polling", "mergedMin") * 60_000,
   herdrMs: () => knob("polling", "herdrSec") * 1000,
   usageMs: () => knob("polling", "usageMin") * 60_000,
+  /** Whether the control room may start, message or close a session without being asked. */
+  acts: () => knob("agents", "acts") !== 0,
   newPerCycle: () => knob("agents", "newPerCycle"),
   reviewRounds: () => knob("agents", "reviewRounds"),
   roundMs: () => knob("agents", "roundHours") * 3_600_000,
@@ -94,7 +101,7 @@ export const tuning = {
   guides: () => knob("agents", "guides"),
   replays: () => knob("agents", "replays"),
   /** Whether Routines, the architecture pass and the weekly loop start on their own. */
-  scheduled: () => knob("schedule", "scheduled") !== 0,
+  scheduled: () => knob("agents", "acts") !== 0 && knob("schedule", "scheduled") !== 0,
   workFrom: () => knob("schedule", "workFrom"),
   loopFrom: () => knob("schedule", "loopFrom"),
   loopUntil: () => knob("schedule", "loopUntil"),

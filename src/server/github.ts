@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { PrRow } from "../shared/types";
 import { prRef } from "../shared/types";
-import { PRS } from "./config";
+import { PRS, PYTHON } from "./config";
 import { read } from "./runner";
 
 const DETECTOR = `query {
@@ -41,7 +41,7 @@ async function run(cmd: string[], timeoutMs = 60_000): Promise<string> {
   }
 }
 
-const prs = (...args: string[]) => run(["python3", PRS, ...args]);
+const prs = (...args: string[]) => run([...PYTHON, PRS, ...args]);
 
 /** Every open PR of the user's and every review request, triaged by prs.py. */
 export async function reconcile(): Promise<{ user: string; rows: PrRow[] }> {

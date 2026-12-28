@@ -88,7 +88,9 @@ export function agentEnv(c: ProjectConfig = PROJECT_CONFIG): Record<string, stri
 }
 
 /** The shell line that sets an agent's environment, each value quoted. Empty when there is nothing to set. */
-export const agentEnvLine = (env: Record<string, string>) => {
+export const agentEnvLine = (env: Record<string, string>, win = process.platform === "win32") => {
+  // herdr's shells on Windows are PowerShell.
+  if (win) return Object.entries(env).map(([k, v]) => `$env:${k}='${v.replace(/'/g, "''")}'`).join("; ");
   const q = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
   const parts = Object.entries(env).map(([k, v]) => `${k}=${q(v)}`);
   return parts.length ? `export ${parts.join(" ")}` : "";

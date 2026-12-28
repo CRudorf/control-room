@@ -24,6 +24,10 @@ CONFIG = os.environ.get("JIRA_CONFIG", os.path.expanduser("~/.claude/jira-config
 
 
 def load_config():
+    env = {k: os.environ.get(v, "") for k, v in (("site", "JIRA_URL"), ("email", "JIRA_EMAIL"), ("api_token", "JIRA_API_TOKEN"))}
+    if all(env.values()):
+        env["site"] = env["site"].rstrip("/")
+        return env
     if not os.path.exists(CONFIG):
         die(f"no config at {CONFIG}\nCreate it with: site / email / api_token (chmod 600).", 2)
     cfg = {}

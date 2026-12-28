@@ -41,5 +41,6 @@ test("an agent's environment holds only what its project sets, quoted for the sh
   const env = agentEnv({ claudeConfigDir: "/c", ghConfigDir: "/g", gitName: "A", gitEmail: "a@b" });
   expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: "/c", GH_CONFIG_DIR: "/g", GIT_AUTHOR_EMAIL: "a@b", GIT_CONFIG_VALUE_1: "!gh auth git-credential" });
   expect(agentEnvLine({})).toBe("");
-  expect(agentEnvLine({ A: "it's" })).toBe(`export A='it'\\''s'`);
+  expect(agentEnvLine({ A: "it's" }, false)).toBe(`export A='it'\\''s'`);
+  expect(agentEnvLine({ A: "it's", B: "x" }, true)).toBe("$env:A='it''s'; $env:B='x'");
 });

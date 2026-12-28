@@ -25,7 +25,8 @@ export function parseGlossary(md: string): { term: string; text: string }[] {
   return out.map((t) => ({ term: t.term, text: t.text.trim() }));
 }
 
-const read = (...p: string[]) => readFileSync(join(ROOT, ...p), "utf8");
+// Git on Windows can check files out with \r\n; the text, and the hash a review keeps, are the same either way.
+const read = (...p: string[]) => readFileSync(join(ROOT, ...p), "utf8").replace(/\r\n/g, "\n");
 const list = (...p: string[]) => (existsSync(join(ROOT, ...p)) ? readdirSync(join(ROOT, ...p)).sort() : []);
 
 function reviewOf(id: string, hash: string, all: Reviews): DocReview {
