@@ -14,11 +14,11 @@ import { forgetTasks, taskOf } from "./tasks";
 import { note } from "./runner";
 import { every } from "./every";
 import { type Machine, tuning } from "./settings";
-import { requestAt } from "./herdrsock";
+import { listenPath, requestAt } from "./herdrsock";
 import { machine, machines, machineSocket, onMachine, remotePath, reposRoot } from "./machines";
 
-const SOCKET = process.env.HERDR_SOCKET_PATH ?? (process.platform === "win32"
-  ? join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "herdr", "herdr.sock") : join(homedir(), ".config/herdr/herdr.sock"));
+const SOCKET = listenPath(process.env.HERDR_SOCKET_PATH ?? (process.platform === "win32"
+  ? join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "herdr", "herdr.sock") : join(homedir(), ".config/herdr/herdr.sock")));
 const GLOBAL_EVENTS = ["pane.created", "pane.closed", "pane.exited", "pane.agent_detected", "tab.created", "tab.closed", "tab.renamed", "workspace.renamed"];
 
 /** One request to this Mac's herdr, on its own connection. */

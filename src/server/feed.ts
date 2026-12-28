@@ -422,13 +422,13 @@ export function publish() {
     noteSessions(s.items);
     recordBounces(jiraIssues().values(), branchesFor, mergedPrs);
     if (tuning.acts()) {
-    void cycle(s.items, !!s.machine?.low, publish);
-    void startGuides(s.items, !!s.machine?.low, publish);
-    // A PR that starts conflicting gets an agent on the merge; it commits locally and asks before pushing.
-    void startConflicts(s.items, !!s.machine?.low, async (it, p) => {
-      const t = tasksFor(it).find((x) => x.kind === "conflicts" && x.pr === prRef(p));
-      if (t) await startAgent({ item: it.id, repo: p.repo, pr: t.pr, kind: "conflicts", prompt: t.prompt, edited: false });
-    });
+      void cycle(s.items, !!s.machine?.low, publish);
+      void startGuides(s.items, !!s.machine?.low, publish);
+      // A PR that starts conflicting gets an agent on the merge; it commits locally and asks before pushing.
+      void startConflicts(s.items, !!s.machine?.low, async (it, p) => {
+        const t = tasksFor(it).find((x) => x.kind === "conflicts" && x.pr === prRef(p));
+        if (t) await startAgent({ item: it.id, repo: p.repo, pr: t.pr, kind: "conflicts", prompt: t.prompt, edited: false });
+      });
     }
     // A wake has been announced: the park is over.
     for (const it of s.items) if (it.park?.woke) db.query("DELETE FROM parked WHERE item = ?").run(it.id);
