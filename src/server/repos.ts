@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { posix, within } from "./paths";
 
 export const REPOS_ROOT = process.env.CR_REPOS_ROOT ?? join(homedir(), "Projects");
 export const PROJECTS_PATH = process.env.CR_PROJECTS_PATH ?? join(homedir(), ".config", "control-room", "projects.json");
@@ -19,7 +20,7 @@ const shortName = (repo: string) => {
 export const repoPath = (repo: string) => join(REPOS_ROOT, shortName(repo));
 
 /** A clone's path as a person writes it, for prompts. */
-export const repoPathText = (repo: string) => repoPath(repo).replace(homedir(), "~");
+export const repoPathText = (repo: string) => posix(repoPath(repo)).replace(posix(homedir()), "~");
 
 /** The name of each clone. A linked worktree (.git is a file) is not a clone. */
 export function localRepos(): string[] {
@@ -29,8 +30,8 @@ export function localRepos(): string[] {
 
 /** The clone that holds a folder, or null when the folder is outside the repos root. */
 export function repoOfDir(dir: string): string | null {
-  if (!dir.startsWith(REPOS_ROOT + "/")) return null;
-  const top = dir.slice(REPOS_ROOT.length + 1).split("/")[0];
+  if (!within(REPOS_ROOT, dir)) return null;
+  const top = posix(dir).slice(REPOS_ROOT.length + 1).split("/")[0];
   return top ? join(REPOS_ROOT, top) : null;
 }
 
@@ -109,7 +110,7 @@ function remoteOfClone(clone: string): string | null {
   try {
     // A linked worktree's .git is a file that points into the clone it came from.
     let git = join(clone, ".git");
-    if (statSync(git).isFile()) git = readFileSync(git, "utf8").match(/gitdir: (.+)/)![1].trim().replace(/\/worktrees\/[^/]+$/, "");
+    if (statSync(git).isFile()) git = posix(readFileSync(git, "utf8").match(/gitdir: (.+)/)![1].trim()).replace(/\/worktrees\/[^/]+$/, "");
     url = readFileSync(join(git, "config"), "utf8").match(/\[remote "origin"\][^[]*?url = (.+)/)?.[1]?.trim() ?? null;
   } catch {}
   remoteCache.set(clone, url);

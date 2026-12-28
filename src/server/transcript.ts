@@ -2,10 +2,11 @@
 // tool it ran. The control room draws it in its own skin instead of showing the terminal. A dialog the agent
 // is waiting at (a permission prompt, a question) isn't in the transcript, so it's read off the screen.
 import type { ChatEntry, Dialog } from "../shared/types";
+import { posix } from "./paths";
 
 const text = (c: unknown): string => typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text).join("\n") : "";
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const base = (p: unknown) => (typeof p === "string" ? p.split("/").filter(Boolean).slice(-2).join("/") : "");
+const base = (p: unknown) => (typeof p === "string" ? posix(p).split("/").filter(Boolean).slice(-2).join("/") : "");
 
 /** One line for a tool call: what it ran, read, changed or asked. */
 export function toolLine(name: string, input: any): string {

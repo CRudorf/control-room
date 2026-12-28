@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { Agent, PrRow, ReviewDrafts } from "../shared/types";
 import { groupWorkItems } from "./workitems";
@@ -64,5 +65,5 @@ describe("reviewersToClose", () => {
 
 test("a transcript lives under the session's cwd with / and . as -", () => {
   expect(transcriptPath(agent({ cwd: "/Users/me/Projects/widgets/.claude/worktrees/cr-widgets-7", session: "abc" })))
-    .toEndWith("/projects/-Users-me-Projects-widgets--claude-worktrees-cr-widgets-7/abc.jsonl");
+    .toEndWith(join("/projects/-Users-me-Projects-widgets--claude-worktrees-cr-widgets-7/abc.jsonl"));
 });

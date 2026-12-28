@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { Shipped } from "../shared/types";
 import type { Lesson } from "./lessons";
@@ -38,7 +39,7 @@ describe("replay", () => {
     expect(p).toContain("git fetch origin pull/7/head");
     expect(p).toContain("git diff abc123^1...HEAD");
     expect(p).toContain("lesson acme/widgets#1");
-    expect(p).toContain("replays/acme__widgets__7.json");
+    expect(p).toContain(join("replays", "acme__widgets__7.json"));
     expect(p).toContain("Make no code changes");
   });
 });

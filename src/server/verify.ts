@@ -1,4 +1,5 @@
 import { CLAUDE_DIR } from "./repos";
+import { projectDirName } from "./paths";
 import { assertInProject, repoPath } from "./repos";
 // Local verification (GLOSSARY: Verification run): one commit of a repo, running on a free port with
 // seeded data, and a folder under STATE_DIR/verify/<id>/ that keeps the evidence and every log.
@@ -11,7 +12,7 @@ import { closeSync, copyFileSync, existsSync, openSync, mkdirSync, readdirSync, 
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { herdrState } from "./herdr";
 import { isDev, note, read, type Ctx } from "./runner";
 import { STATE_DIR } from "./config";
@@ -128,7 +129,7 @@ export function trackedLogEmails(): (LogEmail & { runs: string[] })[] {
 }
 
 /** The Claude Code project folder for a working directory. */
-export const projectDirOf = (cwd: string) => join(CLAUDE_DIR, "projects", cwd.replace(/[/.]/g, "-"));
+export const projectDirOf = (cwd: string) => join(CLAUDE_DIR, "projects", projectDirName(cwd));
 
 /** A session transcript as text for a person: what was said and which tools ran, with long output cut. */
 export function transcriptText(jsonl: string): string {
@@ -253,7 +254,7 @@ export async function sh(cmd: string[], cwd: string, log: string, env: Record<st
   const fd = openSync(log, "a");
   const p = Bun.spawn(["/bin/zsh", "-lc", 'exec "$@"', "--", ...cmd], { cwd, env: { ...process.env, ...env }, stdout: fd, stderr: fd });
   const code = await p.exited.finally(() => closeSync(fd));
-  if (code !== 0) throw new Error(`${cmd.join(" ")} exited ${code}. See ${log.split("/").pop()}`);
+  if (code !== 0) throw new Error(`${cmd.join(" ")} exited ${code}. See ${basename(log)}`);
 }
 
 const short = (repo: string) => repo.split("/").pop()!;

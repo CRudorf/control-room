@@ -2,6 +2,7 @@
 // verification runs, chart folders that never got a result). Other worktrees go only when the user asks,
 // and only when git and the process list prove that nothing can be lost.
 import { projectRepos, repoPath } from "./repos";
+import { pathKey, within } from "./paths";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -28,30 +29,31 @@ export function classify(f: Facts, now = Date.now()): { safe: boolean; why: stri
 
 /** The paths in `git worktree list --porcelain` under the repo's .claude/worktrees, with their branches. */
 export function parseWorktrees(out: string, clone: string) {
-  const root = join(clone, ".claude", "worktrees") + "/";
+  const root = join(clone, ".claude", "worktrees");
   return out.split("\n\n").flatMap((b) => {
     const path = b.match(/^worktree (.+)$/m)?.[1];
-    if (!path || !path.startsWith(root)) return [];
+    if (!path || !within(root, path) || pathKey(path) === pathKey(root)) return [];
     return [{ path, branch: b.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? null }];
   });
 }
 
-/** Every folder that a process has as its working directory. */
-export async function processCwds(): Promise<string[]> {
+/** Every folder that a process has as its working directory. Null on Windows, which has no lsof: any folder may be in use, so nothing is safe to remove. */
+export async function processCwds(): Promise<string[] | null> {
+  if (process.platform === "win32") return null;
   const out = await read(["/bin/sh", "-c", "lsof -d cwd -Fn 2>/dev/null; true"]).catch(() => "");
   return out.split("\n").filter((l) => l.startsWith("n/")).map((l) => l.slice(1));
 }
 
 const clones = () => projectRepos().map(repoPath);
 
-async function factsOf(path: string, cwds: string[]): Promise<Facts> {
+async function factsOf(path: string, cwds: string[] | null): Promise<Facts> {
   const status = await read(["git", "-C", path, "status", "--porcelain"]);
   // A verification run's build output and its node_modules link are not work.
   const own = basename(path).startsWith("verify-");
   const dirty = own ? 0 : status.split("\n").filter(Boolean).length;
   const unpushed = Number((await read(["git", "-C", path, "rev-list", "--count", "HEAD", "--not", "--remotes"])).trim()) || 0;
   const lastCommit = Number((await read(["git", "-C", path, "log", "-1", "--format=%ct"])).trim()) * 1000 || 0;
-  const inUse = cwds.some((c) => c === path || c.startsWith(path + "/"));
+  const inUse = !cwds || cwds.some((c) => within(path, c));
   return { dirty, unpushed, inUse, lastMs: Math.max(lastCommit, statSync(path).mtimeMs) };
 }
 
@@ -68,7 +70,7 @@ export async function listWorktrees(): Promise<Worktree[]> {
       const base = { repo: w.repo, path: w.path, name: basename(w.path), branch: w.branch };
       try {
         const f = await factsOf(w.path, cwds);
-        return { ...base, ...classify(f), dirty: f.dirty, unpushed: f.unpushed, inUse: f.inUse, lastAt: new Date(f.lastMs).toISOString() };
+        return { ...base, ...(cwds ? classify(f) : { safe: false, why: "can't tell on Windows whether a process is running in it" }), dirty: f.dirty, unpushed: f.unpushed, inUse: f.inUse, lastAt: new Date(f.lastMs).toISOString() };
       } catch (e) {
         return { ...base, safe: false, why: "git could not read it", dirty: 0, unpushed: 0, inUse: false, lastAt: new Date(0).toISOString() };
       }
@@ -114,12 +116,12 @@ export async function reap(now = Date.now()) {
     const dead = (r.state === "stopped" || r.state === "failed") && r.worktree && existsSync(r.worktree);
     if (old || dead) { await stopRun({ item: null, trigger: "reap" }, r.id).catch(() => {}); done.push(r.id); }
   }
-  const owned = new Set(listRuns().map((r) => r.worktree).filter(Boolean));
+  const owned = new Set(listRuns().flatMap((r) => (r.worktree ? [pathKey(r.worktree)] : [])));
   const cwds = await processCwds();
   for (const clone of clones()) {
     const out = await read(["git", "-C", clone, "worktree", "list", "--porcelain"]).catch(() => "");
     for (const w of parseWorktrees(out, clone)) {
-      if (!basename(w.path).startsWith("verify-") || owned.has(w.path) || cwds.some((c) => c.startsWith(w.path))) continue;
+      if (!basename(w.path).startsWith("verify-") || owned.has(pathKey(w.path)) || !cwds || cwds.some((c) => within(w.path, c))) continue;
       if (await read(["git", "-C", w.path, "rev-list", "--count", "HEAD", "--not", "--remotes"]).then((x) => x.trim() !== "0").catch(() => true)) continue;
       await removeOne(basename(clone), w.path, w.branch).then(() => done.push(basename(w.path))).catch(() => {});
     }

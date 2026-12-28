@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { sh, carried, fernetKey, findLogEmails, fill, liveState, projectDirOf, resetChecks, roundCommits, runFile, stopCommands, transcriptText, stagesOf, summarize, type Check, type Profile } from "./verify";
 
@@ -39,7 +40,7 @@ test("a transcript reads as text, with its tools and results", () => {
   expect(t).toContain("(500 more)");
   expect(t).not.toContain("permission-mode");
 });
-test("a working directory maps to its project folder", () => expect(projectDirOf("/a/b.c/d")).toEndWith("/.claude/projects/-a-b-c-d"));
+test("a working directory maps to its project folder", () => expect(projectDirOf("/a/b.c/d")).toEndWith(join("/.claude/projects/-a-b-c-d")));
 
 test("emails in a log are found, grouped and masked", () => {
   const log = ['{"name": "a.b", "message": "sent to pat@example.com"}', '{"name": "a.b", "message": "sent to sam@x.co.uk"}', "plain line kim@y.org", '{"name":"c","message":"no address, 1.2@3"}'].join("\n");

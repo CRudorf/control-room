@@ -1,4 +1,5 @@
 import { read } from "./runner";
+import { pathKey, within } from "./paths";
 // Starting an agent on a work item: a new herdr tab in the repo's workspace, Claude in a fresh
 // worktree, and the user's prompt; or the same prompt in a session already open on the item, with its
 // context kept or cleared first. Mirrors scripts/review-handoff.sh (herdr control surface research).
@@ -82,10 +83,10 @@ export async function workspaceFor(repo: string, m: Machine | null = null): Prom
   const { snapshot: s } = await requestOn(m?.name ?? null, "session.snapshot");
   const root = m ? remotePath(m, `${reposRoot(m)}/${repo}`) : repoPath(repo);
   const byInfo = s.workspaces.filter((w: any) => w.worktree?.repo_name === repo);
-  const hit = byInfo.find((w: any) => w.worktree?.repo_root === root) ?? byInfo[0]
+  const hit = byInfo.find((w: any) => pathKey(w.worktree?.repo_root ?? "") === pathKey(root)) ?? byInfo[0]
     ?? s.workspaces.find((w: any) => (w.label ?? "").toLowerCase() === repo.toLowerCase());
   if (hit) return hit.workspace_id;
-  const inRepo = (p: any) => (p.foreground_cwd || p.cwd || "").startsWith(root + "/") || (p.foreground_cwd || p.cwd) === root;
+  const inRepo = (p: any) => within(root, p.foreground_cwd || p.cwd || "");
   const scored = s.workspaces.map((w: any) => {
     const panes = s.panes.filter((p: any) => p.workspace_id === w.workspace_id);
     return { id: w.workspace_id, share: panes.length ? panes.filter(inRepo).length / panes.length : 0 };

@@ -3,6 +3,7 @@
 // a compaction or a handoff loses them. Added from the board, or by an agent with `bun run item <key> --note`.
 import type { ItemNote, WorkItem } from "../shared/types";
 import { db } from "./db";
+import { within } from "./paths";
 
 db.exec(`CREATE TABLE IF NOT EXISTS item_notes (
   id INTEGER PRIMARY KEY, item TEXT NOT NULL, at TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL DEFAULT 'user');
@@ -35,9 +36,8 @@ export function addNote(item: string, text: string, by = "user"): ItemNote & { f
  * it), not one being closed, and not the session that recorded it (by its folder). Pure.
  */
 export function decisionTells(it: WorkItem, note: Pick<ItemNote, "text">, fromCwd: string | null): { pane: string; text: string }[] {
-  const from = fromCwd?.replace(/\/+$/, "") ?? null;
   return it.agents
-    .filter((a) => a.status !== "blocked" && !a.spent && !(from && (a.cwd === from || from.startsWith(`${a.cwd}/`))))
+    .filter((a) => a.status !== "blocked" && !a.spent && !(fromCwd && within(a.cwd, fromCwd)))
     .map((a) => ({ pane: a.pane, text: `A decision was just recorded on work item ${it.key}: ${note.text}\nFollow it from now on and don't reopen it. If something you've already done goes against it, tell me before changing it.` }));
 }
 

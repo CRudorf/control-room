@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { Agent, AgentTask } from "../shared/types";
 import { load, save } from "./db";
 import { CLAUDE_DIR } from "./repos";
+import { projectDirName } from "./paths";
 import { taskOfLabel } from "../shared/tasks";
 
 export { taskOfLabel };
@@ -90,7 +91,7 @@ export function forgetTasks(open: Set<string>) {
 const found = new Map<string, string | null>();
 export function transcriptPath(a: Pick<Agent, "session" | "cwd">): string | null {
   if (!a.session) return null;
-  const here = join(CLAUDE_DIR, "projects", a.cwd.replace(/[/.]/g, "-"), `${a.session}.jsonl`);
+  const here = join(CLAUDE_DIR, "projects", projectDirName(a.cwd), `${a.session}.jsonl`);
   if (existsSync(here)) return here;
   if (!found.has(a.session)) found.set(a.session, [...new Bun.Glob(`*/${a.session}.jsonl`).scanSync({ cwd: join(CLAUDE_DIR, "projects"), absolute: true })][0] ?? null);
   return found.get(a.session) ?? here;

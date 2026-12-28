@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { agentEnv, agentEnvLine, assertInProject, dirInProject, repoInProject, ownerOfRemote, projectOf, repoOfDir, repoPath, REPOS_ROOT } from "./repos";
 
 test("the owner comes from each form of remote", () => {
@@ -17,9 +18,12 @@ test("a project comes from the list, then the owner, and an unknown repo has non
   expect(projectOf("other", null, map)).toBeNull();
 });
 test("a path stays inside the repos root", () => {
-  expect(repoPath("acme/app")).toBe(`${REPOS_ROOT}/app`);
+  expect(repoPath("acme/app")).toBe(join(REPOS_ROOT, "app"));
   expect(() => repoPath("acme/..")).toThrow();
-  expect(repoOfDir(`${REPOS_ROOT}/app/.claude/worktrees/x`)).toBe(`${REPOS_ROOT}/app`);
+  expect(repoOfDir(`${REPOS_ROOT}/app/.claude/worktrees/x`)).toBe(join(REPOS_ROOT, "app"));
+  expect(repoOfDir(join(REPOS_ROOT, "app", "src"))).toBe(join(REPOS_ROOT, "app"));
+  expect(repoOfDir(REPOS_ROOT)).toBeNull();
+  expect(repoOfDir(`${REPOS_ROOT}-two/app`)).toBeNull();
   expect(repoOfDir("/elsewhere/app")).toBeNull();
 });
 

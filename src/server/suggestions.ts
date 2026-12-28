@@ -5,7 +5,7 @@ import { projectRepos, tuned } from "./repos";
 // it free to start. Picking one up assigns it, moves it to In Progress and starts an agent.
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Suggestion, SuggestionsView, SuggestSource, Verdict, WorkItem } from "../shared/types";
 import { JIRA, POLL, ROOT, STATE_DIR } from "./config";
 import { every } from "./every";
@@ -273,7 +273,7 @@ export const archAgentPrompt = (s: Raw) => archPickupPrompt(s);
 /** Repos the weekly architecture pass covers: profiled clones under ~/Projects, plus the control room. */
 function archRepos(): string[] {
   const repos = projectRepos().filter((d) => tuned(d, "signal-to-pr"));
-  return [...new Set([...repos, ROOT.split("/").pop()!])];
+  return [...new Set([...repos, basename(ROOT)])];
 }
 
 function archPrompt(repo: string) {
