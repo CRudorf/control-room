@@ -22,7 +22,7 @@ import { announce } from "./notifier";
 import { dismissRun, runs } from "./runs";
 import { pickedNow } from "./suggestions";
 import { quietAgentsByKey, slug, applyGates, applyIdleAgents, applyJira, applyPicked, approvedShipped, applyCommentWaits, applyParks, applyRuns, runMovedOn, finishedToday, groupWorkItems, rankNext, shutGates, sortItems, suggestFinished } from "./workitems";
-import { jiraError, jiraIssues, startJira, transition } from "./jira";
+import { jiraError, jiraIssues, startJira, ticketUrl, transition } from "./jira";
 import { noteSessions, startUsage, usageFor } from "./usage";
 import { machine, type Machine } from "./health";
 import { artifactsFor, startArtifacts } from "./artifacts";
@@ -367,9 +367,9 @@ export function snapshot(): Snapshot {
   const items = sortItems(rankNext(applyGuides(applyParks(waited, parks()))))
     .map((it) => {
       const u = usageFor(it), a = artifactsFor(it), c = checksFor(it.prs);
-      const waited = draftAge(it);
+      const waited = draftAge(it), ticket = ticketUrl(it.key, SETTINGS.jiraProjects, jiraIssues().values());
       const br = it.repos.flatMap((r) => (broken.has(r.toLowerCase()) ? [broken.get(r.toLowerCase())!] : []));
-      return { ...withSince(withNotes(withEffort(withTasks(withSpent(it))))), ...(waited ? { why: `${it.why} · drafts waiting ${waited}` } : {}), ...(br.length ? { broken: br } : {}), last: lastAction(it, mine.get(it.id) ?? null), ...(c.length ? { stopChecks: c } : {}), ...(u ? { usage: u } : {}), ...(a.length ? { artifacts: a } : {}) };
+      return { ...withSince(withNotes(withEffort(withTasks(withSpent(it))))), ...(waited ? { why: `${it.why} · drafts waiting ${waited}` } : {}), ...(br.length ? { broken: br } : {}), last: lastAction(it, mine.get(it.id) ?? null), ...(c.length ? { stopChecks: c } : {}), ...(u ? { usage: u } : {}), ...(ticket ? { ticketUrl: ticket } : {}), ...(a.length ? { artifacts: a } : {}) };
     });
   settleRuleParks(issues, new Set(items.map((it) => it.key)));
   const today = db.query<FinishedRow, [string]>("SELECT * FROM finished WHERE at >= ? ORDER BY at").all(midnight());

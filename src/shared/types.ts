@@ -270,6 +270,8 @@ export type WorkItem = {
   /** What changed on its PRs since the user last looked at it, or that nothing did (server/since.ts). */
   since?: string;
   /** Its Jira issue, when the board has heard from Jira, and a status change to suggest. */
+  /** The page of the Jira ticket its key names, on every kind of item: `jira` is only on the user's own tickets. */
+  ticketUrl?: string;
   jira?: { status: string; url: string; summary: string; suggest: Suggested | null; parent?: { key: string; summary: string } | null };
 };
 

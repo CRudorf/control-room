@@ -381,6 +381,7 @@ input.field.dt { width:auto; height:26px; font-size:12.5px; }
 /* ---------- jira ---------- */
 .lifted .jira { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; font-size:12.5px; }
 .lifted .jira a { color:inherit; opacity:.8; }
+a.ticket { color:inherit; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
 .finished .btn { padding:2px 8px; font-size:12px; }
 textarea.field.ask { width:100%; box-sizing:border-box; resize:vertical; border:1px solid var(--rule); background:var(--rack); color:var(--ink); border-radius:4px; padding:9px 11px; font:13px/1.5 Archivo, sans-serif; }
 

@@ -639,6 +639,9 @@ function Strip({ it, sel, unseen, onClick }: { it: Group["items"][number]; sel: 
 const plain = (md: string) => md.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, "").replace(/\*\*|__|`/g, "")
   .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
 
+/** A work item's key, linked to its Jira ticket when it names one. */
+const ItemKey = ({ it }: { it: WorkItem }) => <b>{it.ticketUrl ? <a className="ticket" href={it.ticketUrl} target="_blank" rel="noreferrer" title={`Open ${it.key} in Jira`}>{it.key}</a> : it.key}</b>;
+
 const KIND: Record<WorkItem["keyKind"], string> = { jira: "issue", sentry: "error report", branch: "branch", review: "review request", agent: "agent" };
 
 /** ⏎ on a work item. */
@@ -717,7 +720,7 @@ function Detail({ flow, it, wide, onWide, onPrimary, onStart, onSheet, onUnpark,
     return (
       <div className="detail wide">
         <div className="wide-head" style={laneVars(it.lane)}>
-          <span className="hold" /><b>{it.key}</b><span className="t">{it.title}</span>
+          <span className="hold" /><ItemKey it={it} /><span className="t">{it.title}</span>
           <span className={`why ${it.lane === "mine" ? "mine" : ""}`}>{it.why}</span>
           <button className="btn primary" onClick={() => onPrimary(it)}>{it.primary.label} <kbd>⏎</kbd></button>
         </div>
@@ -739,7 +742,7 @@ function Detail({ flow, it, wide, onWide, onPrimary, onStart, onSheet, onUnpark,
       <motion.div className="lifted" style={laneVars(it.lane)} key={it.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
         <div className="hold" />
         <div className="id">
-          <b>{it.key}</b>
+          <ItemKey it={it} />
           <div className="idmeta"><span className="kind">{KIND[it.keyKind]}</span>{it.prs.length > 0 && <span>stale {ago(it.updated)}</span>}</div>
           {it.repos.length > 0 && <div className="repos">{it.repos.map((r) => <span key={r}>{r}</span>)}</div>}
           {it.usage && (

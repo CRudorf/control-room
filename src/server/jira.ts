@@ -22,6 +22,20 @@ async function jira(...args: string[]): Promise<string> {
 export const jiraIssues = () => issues;
 export const jiraError = () => error;
 
+/**
+ * A ticket's page. The feed fetches only the user's own tickets, so one it lacks (a review request's) gets
+ * its address from the site of one it has. Null when the key is not in the project's Jira projects. Pure.
+ */
+export function ticketUrl(key: string, projects: string[] | undefined, known: Iterable<Pick<Issue, "key" | "url">>): string | null {
+  const project = key.match(/^([A-Z][A-Z0-9]*)-\d+$/)?.[1];
+  if (!project || !projects?.includes(project)) return null;
+  for (const i of known) {
+    const site = i.url.match(/^https:\/\/[^/]+\/browse\//)?.[0];
+    if (site) return site + key;
+  }
+  return null;
+}
+
 let running: Promise<void> | null = null;
 /** Refreshes the issues for these keys plus the user's In Progress ones. */
 export function syncJira(keys: string[], changed: () => void): Promise<void> {
