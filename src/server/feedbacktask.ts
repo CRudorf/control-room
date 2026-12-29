@@ -91,7 +91,8 @@ export async function startFeedbackTask(it: WorkItem, prRef: string, url: string
     agent = r.name;
   } catch (e) {
     const busy = it.agents.find((a) => a.status === "working" || a.status === "blocked");
-    if (!busy || !/is working on this/.test((e as Error).message)) throw e;
+    // It would leave its verdict on its own disk, where the board never looks.
+    if (!busy || busy.machine || !/is working on this/.test((e as Error).message)) throw e;
     await sendToAgent(busy.pane, prompt, it.id, `feedback ${mode}`);
     agent = busy.name ?? busy.label;
   }

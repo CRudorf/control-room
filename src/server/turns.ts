@@ -3,6 +3,7 @@
 // the user talks to an agent.
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import type { Agent, ChatEntry } from "../shared/types";
+import { transcriptOn } from "./machines";
 import { transcriptPath } from "./tasks";
 import { entriesOf } from "./transcript";
 
@@ -26,6 +27,10 @@ export function lastTurn(jsonl: string, max = 2400): Turn {
   const all = said.join("\n\n");
   return { recap, recapAt, turn: all ? (all.length > max ? `…${all.slice(-max)}` : all) : null, at: all ? at : null };
 }
+
+/** agentChat and agentTurn, for a session on any machine. */
+export const chatOf = async (a: Agent): Promise<ChatEntry[]> => (a.machine ? entriesOf(await transcriptOn(a.machine, a.session)) : agentChat(a));
+export const turnOf = async (a: Agent): Promise<Turn> => (a.machine ? lastTurn(await transcriptOn(a.machine, a.session).catch(() => "")) : agentTurn(a));
 
 /** The session as a conversation (transcript.ts), from the end of its transcript. */
 export function agentChat(a: Pick<Agent, "session" | "cwd">): ChatEntry[] {

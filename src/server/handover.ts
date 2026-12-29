@@ -43,7 +43,7 @@ export function reviewersToClose(items: WorkItem[], draftsOf: (ref: string) => R
     for (const p of it.prs) {
       if (p.role !== "mine") continue;
       const r = reviewerOf(it.agents, prRef(p));
-      if (!r || r.status === "working" || r.status === "blocked") continue;
+      if (!r || r.byHand || r.status === "working" || r.status === "blocked") continue;
       const d = draftsOf(prRef(p));
       if (!d?.sha) continue;
       const owner = ownerOf(p, it.agents);

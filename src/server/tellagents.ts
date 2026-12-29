@@ -51,7 +51,7 @@ export function tellsFor(items: WorkItem[], told: Set<string> | null, skip: Set<
       if (d && told?.has(selfReviewKey(d))) current.add(selfReviewKey(d));
       const self = d && told && !told.has(selfReviewKey(d)) ? d : null;
       const a = unseen.length || self ? ownerOf(p, it.agents) : null;
-      if (!a) continue;
+      if (!a || a.byHand) continue;
       if (self) current.add(selfReviewKey(self));
       const t = by.get(a.pane) ?? { item: it.id, pane: a.pane, keys: [], text: "", lines: [] };
       for (const f of unseen) {

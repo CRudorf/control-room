@@ -27,7 +27,7 @@ const SECTIONS: { s: Section; title: string; blurb: string }[] = [
   { s: "schedule", title: "Schedule", blurb: "Local hours for the work that runs on its own." },
 ];
 
-type Machine = { name: string; ssh: string; reposRoot?: string; enabled?: boolean };
+type Machine = { name: string; ssh: string; reposRoot?: string; enabled?: boolean; os?: "windows"; byHand?: boolean };
 type Tab = "look" | "project" | "flow" | "prs" | "machines" | Section;
 const TABS: { t: Tab; label: string }[] = [
   { t: "project", label: "Project" }, { t: "flow", label: "Delivery flow" }, { t: "prs", label: "PRs" },
@@ -212,6 +212,8 @@ function MachinesForm({ v, set, reload }: { v: View; set: (v: View) => void; rel
               <input className="field" value={m.ssh} placeholder="user@host" aria-label="ssh target" onChange={(e) => edit(i, { ssh: e.target.value })} />
               <input className="field" value={m.reposRoot ?? ""} placeholder="~/Projects" aria-label="Repos folder" onChange={(e) => edit(i, { reposRoot: e.target.value || undefined })} />
               <label className="set-inline"><input type="checkbox" checked={m.enabled !== false} onChange={(e) => edit(i, { enabled: e.target.checked ? undefined : false })} /> On</label>
+              <label className="set-inline"><input type="checkbox" checked={m.os === "windows"} onChange={(e) => edit(i, { os: e.target.checked ? "windows" : undefined })} /> Windows</label>
+              <label className="set-inline" title="Routines skip it, and nothing automatic touches its sessions or the work items they are on"><input type="checkbox" checked={!!m.byHand} onChange={(e) => edit(i, { byHand: e.target.checked ? true : undefined })} /> Only when I pick it</label>
               <button type="button" className="btn sm" onClick={() => setList((xs) => xs.filter((_, j) => j !== i))}>Remove</button>
             </div>
             <div className={`st ${st?.up ? "ok" : st && m.enabled !== false ? "pen" : "dim"}`}>
@@ -225,7 +227,7 @@ function MachinesForm({ v, set, reload }: { v: View; set: (v: View) => void; rel
         <button className="btn primary" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save machines"}</button>
         <button type="button" className="btn" onClick={reload}>Check again</button>
       </div>
-      <div className="st dim">Each machine needs herdr, Claude and gh signed in, and the repos cloned in its repos folder. Before each run the control room copies its skills, scripts and this project's settings there; never a login or token.</div>
+      <div className="st dim">Each machine needs herdr, Claude and gh signed in, and the repos cloned in its repos folder. Before each routine the control room copies its skills, scripts and this project's settings there; never a login or token.</div>
     </form>
   );
 }

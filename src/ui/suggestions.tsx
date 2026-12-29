@@ -1,5 +1,6 @@
 // Suggestions (GLOSSARY: Suggestion): the Start box's list of work to pick up next, with the link
 // verdict, and the preview sheet Next mode uses, which lists every step a pickup takes before it runs.
+import { MachinePick, useMachine } from "./machine";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Suggestion, SuggestionsView, SuggestSource } from "../shared/types";
 import { Confirm, post, toast } from "./actions";
@@ -25,6 +26,7 @@ const ago = (iso: string | null) => {
 /** Before a pickup: exactly the steps it takes, and the repo its agent opens in. */
 export function PickupSheet({ s, onClose, onDone }: { s: Suggestion; onClose: () => void; onDone?: () => void }) {
   const arch = s.source === "architecture";
+  const m = useMachine();
   const [repos, setRepos] = useState<string[]>(arch && s.repo ? [s.repo] : []);
   const [repo, setRepo] = useState(arch ? s.repo ?? "" : "");
   useEffect(() => {
@@ -38,7 +40,7 @@ export function PickupSheet({ s, onClose, onDone }: { s: Suggestion; onClose: ()
     <Confirm title={`Pick up ${arch ? s.summary : s.key}`} label="Pick up" onClose={onClose}
       who={arch ? "Starts an agent that grills you on this candidate. Nothing goes to the tracker." : `Everyone watching ${s.key} sees it assigned to you and moved to In Progress.`}
       go={async () => {
-        const r = await post("/api/suggestions/pickup", { key: s.key, repo });
+        const r = await post("/api/suggestions/pickup", { key: s.key, repo, machine: m.on });
         toast(r.error ? `Couldn't pick up ${s.key}: ${r.error}` : `Picked up ${arch ? s.summary : s.key}${r.dryRun ? " (dry run)" : ""}`);
         if (!r.error) onDone?.();
       }}>
@@ -50,6 +52,7 @@ export function PickupSheet({ s, onClose, onDone }: { s: Suggestion; onClose: ()
       {!arch && (
         <label className="sug-repo">Repo <select value={repo} onChange={(e) => setRepo(e.target.value)}>{repos.map((r) => <option key={r}>{r}</option>)}</select></label>
       )}
+      <MachinePick m={m} />
     </Confirm>
   );
 }

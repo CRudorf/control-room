@@ -28,7 +28,9 @@
 
 **Unattended agent**: An agent the control room starts with nobody watching it: a Routine, or a review-loop agent fixing feedback or CI. Held to a narrower standard than an agent the user starts and watches, because nobody is there to catch a bad step.
 
-**Machine**: Another computer that runs agents, set on the Settings page: its own herdr, reached over ssh, with its own clones. Its agents show on the board tagged with its name. It is ready for a repo when it is reachable, has the clone, and Claude there trusts the folder. Avoid: remote, box (that's one machine's name).
+**Machine**: Another computer that runs agents, set on the Settings page: its own herdr, reached over ssh, with its own clones. Its agents show on the board tagged with its name. It is ready for a repo when it is reachable, has the clone, and Claude there trusts the folder. A Windows machine is reached through a bridge (ADR 0008) and runs no Routines. Avoid: remote, box (that's one machine's name).
+
+**By-hand machine**: A Machine set to "Only when I pick it". Only the user starts work there. Routines skip it, nothing automatic messages or closes its sessions, and automatic work leaves a work item alone while one of its sessions is on it. While it can't be reached, its sessions stay on the board as last seen, marked away.
 
 **Friction review**: The routine every control room starts with, weekly on Friday when the user starts work. Its agent reads every session tied to a work item, with how each item moved on the board, and reports candidates that would take friction out of a work item's workflow, one card each the way an architecture review does. It changes nothing; the user picks one to explore. Avoid: retro.
 

@@ -92,11 +92,12 @@ export function prompt(sig: Signal, unattended: boolean, done = "", context = ""
 }
 
 /** Opens a herdr tab on the signal. The tab label carries the key, so it joins its work item at once. */
-export async function startFromSignal(raw: string, repo: string, unattended: boolean, done = "", context = "", video = false) {
+export async function startFromSignal(raw: string, repo: string, unattended: boolean, done = "", context = "", video = false, machine: string | null = null) {
   const sig = parseSignal(raw);
   if (!sig) throw new Error("nothing to start");
   if (sig.kind === "task" && !done.trim()) throw new Error("say what done looks like");
-  const r = await startAgent({ item: sig.key, repo, pr: null, kind: "custom", prompt: prompt(sig, unattended, done, context, existsSync(SKILL), video), edited: false });
+  const r = await startAgent({ item: sig.key, repo, pr: null, kind: "custom", // The skill here says nothing of the skills there.
+    prompt: prompt(sig, unattended, done, context, !machine && existsSync(SKILL), video), edited: false, machine });
   // An unattended run hands back for review when its agent finishes.
   if (unattended && sig.kind !== "task") addRun(sig.key, r.name);
   save("start_last_repo", { ...(load<Record<string, string>>("start_last_repo") ?? {}), [sig.kind]: repo });

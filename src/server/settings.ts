@@ -31,7 +31,13 @@ export type Settings = {
 } & { [S in KnobSection]?: Record<string, number> };
 
 /** Another machine that runs agents: its own herdr, reached over ssh. Routines start there first and fall back to this one. */
-export type Machine = { name: string; ssh: string; reposRoot?: string; enabled?: boolean };
+export type Machine = {
+  name: string; ssh: string; reposRoot?: string; enabled?: boolean;
+  /** Reached through the bridge (bridge.ts); absent is a Mac or Linux. */
+  os?: "windows";
+  /** Only the user starts work there: routines skip it, and nothing automatic touches its sessions or the work items they are on. */
+  byHand?: boolean;
+};
 
 export const SETTINGS_PATH = process.env.CR_SETTINGS ?? join(homedir(), ".config", "control-room", "projects", `${PROJECT ?? "none"}.json`);
 
@@ -181,8 +187,9 @@ function machines(v: unknown): Machine[] | undefined {
     // A login and host as ssh takes them, never an option.
     if (!/^[\w.-]+@[\w.-]+$|^[\w.][\w.-]*$/.test(ssh)) throw new Error(`${name}: the ssh target is user@host or a host from ~/.ssh/config`);
     const root = typeof m.reposRoot === "string" ? m.reposRoot.trim() : "";
-    if (root && !/^(~|\/)[\w./~-]*$/.test(root)) throw new Error(`${name}: the repos folder is a path such as ~/Projects`);
-    out.push({ name, ssh, ...(root && root !== "~/Projects" ? { reposRoot: root } : {}), ...(m.enabled === false ? { enabled: false } : {}) });
+    const windows = m.os === "windows";
+    if (root && !/^(~|\/)[\w./~-]*$/.test(root) && !(windows && /^[A-Za-z]:[\\/][\w.\\/ -]*$/.test(root))) throw new Error(`${name}: the repos folder is a path such as ~/Projects`);
+    out.push({ name, ssh, ...(root && root !== "~/Projects" ? { reposRoot: root } : {}), ...(m.enabled === false ? { enabled: false } : {}), ...(windows ? { os: "windows" as const } : {}), ...(m.byHand === true ? { byHand: true } : {}) });
   }
   return out.length ? out : undefined;
 }

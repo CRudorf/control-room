@@ -3,6 +3,7 @@
 // It walks the change (flows, dependencies, anything measured, where bugs can hide) and every claim in it
 // was checked by running code. The control room serves it locally, starts the agent on its own when
 // a request lands or the author pushes, and promotes a guide to a claude.ai artifact on request.
+import { handOn } from "../shared/hands";
 import { existsSync, readFileSync } from "node:fs";
 import type { GuideView, PrRow, WorkItem } from "../shared/types";
 import { prRef } from "../shared/types";
@@ -84,7 +85,7 @@ export async function startGuides(items: WorkItem[], lowMemory: boolean, publish
     selfDone = Object.fromEntries(items.flatMap((it) => it.prs).filter((p) => p.role === "mine").map((p) => [prRef(p), "before self-review"]));
     save("selfreviews", selfDone);
   }
-  const due = toGuide(items, started, lowMemory, selfDone);
+  const due = toGuide(items.filter((it) => !handOn(it)), started, lowMemory, selfDone);
   try {
     for (const { it, p, own } of due) {
       if (own) selfDone[prRef(p)] = p.head;

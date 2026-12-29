@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Suggestion as Sug, SuggestionsView, WorkItem } from "../shared/types";
 import { post, toast } from "./actions";
+import { MachinePick, useMachine } from "./machine";
 import { Sheet } from "./lists";
 import { SuggestionList } from "./suggestions";
 
@@ -20,6 +21,7 @@ export function StartBox({ items, initial = "", context = "", sugs, onClose, onF
   onClose: () => void; onFocus: (id: string) => void; onStarted?: () => void;
 }) {
   const [text, setText] = useState(initial);
+  const m = useMachine();
   const [pick, setPick] = useState(-1);
   const [steps, setSteps] = useState({ assign: true, move: true, agent: true });
   const [pickRepo, setPickRepo] = useState("");
@@ -36,7 +38,7 @@ export function StartBox({ items, initial = "", context = "", sugs, onClose, onF
   const pickup = async () => {
     if (!picked || !pickRepo) return;
     setBusy(true);
-    const r = await post("/api/suggestions/pickup", { key: picked.key, repo: pickRepo, steps: pickedArch ? {} : steps });
+    const r = await post("/api/suggestions/pickup", { key: picked.key, repo: pickRepo, steps: pickedArch ? {} : steps, machine: m.on });
     setBusy(false);
     toast(r.error ? `Couldn't pick up ${picked.key}: ${r.error}` : `Picked up ${pickedArch ? picked.summary : picked.key}${r.dryRun ? " (dry run)" : ""}`);
     if (!r.error) { sugs.reload(); onStarted?.(); onClose(); }
@@ -83,7 +85,7 @@ export function StartBox({ items, initial = "", context = "", sugs, onClose, onF
     if (sig.kind === "task" && !done.trim()) { setNeedDone(true); doneRef.current?.focus(); return; }
     setBusy(true);
     store(`cr-unattended-${sig.kind}`, unattended);
-    const r = await post("/api/start", { signal: text, repo, unattended, video, ...(sig.kind === "task" && done.trim() ? { done } : {}),
+    const r = await post("/api/start", { signal: text, repo, machine: m.on, unattended, video, ...(sig.kind === "task" && done.trim() ? { done } : {}),
       ...(context && text.trim() === initial.trim() ? { context } : {}) });
     setBusy(false);
     toast(r.error ? `Couldn't start: ${r.error}` : r.dryRun ? `Dry run: would start ${r.label} in ${repo}` : `Started ${r.label} in ${repo}`);
@@ -127,6 +129,7 @@ export function StartBox({ items, initial = "", context = "", sugs, onClose, onF
           <option value="" disabled>Pick a repo</option>
           {s?.repos.map((r) => <option key={r.repo} value={r.repo}>{r.repo}{r.profiled ? " · profiled" : ""}</option>)}
         </select>}
+        {(sig || (picked && (pickedArch || steps.agent))) && <MachinePick m={m} />}
         {sig?.kind === "task" && (
           <>
             <input ref={doneRef} className="field" style={{ marginTop: 10, ...(needDone ? { borderColor: "var(--warn)" } : {}) }} aria-invalid={needDone} aria-describedby={needDone ? "done-need" : undefined} placeholder="Done when: what you'll check to call it finished" value={done} onChange={(e) => { setDone(e.target.value); setNeedDone(false); }} />

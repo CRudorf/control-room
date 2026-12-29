@@ -1,8 +1,9 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { MachinePick, useMachine } from "./machine";
 import type { Agent, HandoffTask, WorkItem } from "../shared/types";
 
-const free = (a: Agent) => a.status !== "working" && a.status !== "blocked";
+const free = (a: Agent) => !a.away && a.status !== "working" && a.status !== "blocked";
 const names = (a: Agent, pr: string | null) => !!pr && new RegExp(`\\b${pr.split("/").pop()!.replace(/[.-]/g, "\\$&")}\\b`).test(a.label);
 
 /**
@@ -29,6 +30,8 @@ export function StartAgent({ it, kind, pr, onClose, onStarted }: {
   const [busy, setBusy] = useState(false);
   const [where, setWhere] = useState<{ pane: string | null; fresh: boolean }>({ pane: null, fresh: false });
   const [err, setErr] = useState<string | null>(null);
+  const m = useMachine();
+  const busyOn = it.agents.find((a) => a.status === "working" || a.status === "blocked" || a.away);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -59,7 +62,7 @@ export function StartAgent({ it, kind, pr, onClose, onStarted }: {
     const t = tasks[pick];
     const r = await fetch("/api/handoff", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ item: it.id, repo, pr: t.pr, kind: t.kind, prompt, edited: prompt !== original, reuse: where.pane ? where : null, newSession: !where.pane }),
+      body: JSON.stringify({ item: it.id, repo, pr: t.pr, kind: t.kind, prompt, edited: prompt !== original, reuse: where.pane ? where : null, newSession: !where.pane, machine: where.pane ? null : m.on }),
     }).then((x) => x.json()).catch(() => ({ error: "server unreachable" }));
     setBusy(false);
     if (r.error) return setErr(r.error);
@@ -88,9 +91,9 @@ export function StartAgent({ it, kind, pr, onClose, onStarted }: {
                 <span className="st dim">Run it in</span>
                 {it.agents.map((a) => (
                   <button key={a.pane} className={`chip ${where.pane === a.pane ? "on" : ""}`} disabled={!free(a)}
-                    title={free(a) ? `${a.workspaceLabel} / ${a.label}${a.branch ? ` · ${a.branch}` : ""}` : `It's ${a.status === "working" ? "working" : "waiting on a dialog"}`}
+                    title={a.away ? `${a.machine} can't be reached` : free(a) ? `${a.workspaceLabel} / ${a.label}${a.branch ? ` · ${a.branch}` : ""}` : `It's ${a.status === "working" ? "working" : "waiting on a dialog"}`}
                     onClick={() => setWhere({ pane: a.pane, fresh: !names(a, tasks[pick].pr) })}>
-                    <i className={`dot ${a.status}`} />{a.label}
+                    <i className={`dot ${a.status}`} />{a.machine ? `${a.machine} · ` : ""}{a.label}
                   </button>
                 ))}
                 <button className={`chip ${where.pane === null ? "on" : ""}`} onClick={() => setWhere({ pane: null, fresh: false })}>New tab</button>
@@ -102,6 +105,8 @@ export function StartAgent({ it, kind, pr, onClose, onStarted }: {
                 )}
               </div>
             )}
+            {!where.pane && <MachinePick m={m} />}
+            {!where.pane && busyOn && <div className="st warn">{busyOn.label} already has this{busyOn.machine ? ` on ${busyOn.machine}` : ""}. A new tab starts a second session on the same work.</div>}
             <div className="meta" style={{ margin: "10px 0 6px" }}>
               {where.pane ? (
                 <>{where.fresh ? "Clears that session with /clear, then sends this" : "Sends this to that session, which keeps its context"}: same tab, same worktree. Nothing is pushed or posted unless the prompt says so.</>

@@ -105,7 +105,7 @@ async function startRun(r: Routine, trigger: string) {
     const start = (machine: string | null) => startAgent({ item: `routine-${r.id}-${repo}`, repo, pr: null, kind: "custom", prompt, edited: false, machine });
     // The first machine from Settings that's ready takes it; any failure there falls back to this Mac, and the run says why.
     const why: string[] = [];
-    if (!onlyHere(r)) for (const m of machines()) {
+    if (!onlyHere(r)) for (const m of machines().filter((x) => !x.byHand)) {
       const no = await unready(m, repo);
       if (no) { why.push(no); continue; }
       try {

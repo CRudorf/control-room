@@ -262,14 +262,14 @@ const OWN_KEY = /^(task|routine|loop)-|^rca\s/;
 export type AgentCtx = { keyOfRef?: (ref: string) => string | null; agentMoves?: Map<string, Move> };
 
 /**
- * Idle agents that groupWorkItems leaves off the board, by the issue they name. An idle agent gets no
+ * Idle agents, and those on a machine out of reach, that groupWorkItems leaves off the board, by the issue they name. An idle agent gets no
  * row of its own, but an issue that is on the board for another reason still shows it.
  */
 export function quietAgentsByKey(agents: Agent[], ctx: AgentCtx = {}): Map<string, Agent[]> {
   const projects = new Set(KNOWN_PROJECTS);
   const by = new Map<string, Agent[]>();
   for (const a of agents) {
-    if (a.status !== "idle" || a.finishedSeq !== null || ctx.agentMoves?.has(agentName(a))) continue;
+    if ((a.status !== "idle" && !a.away) || a.finishedSeq !== null || ctx.agentMoves?.has(agentName(a))) continue;
     const text = `${a.label} ${a.name ?? ""}`;
     const ref = text.match(/([\w.-]+)#(\d+)/);
     const key = trackerKey(text, projects) ?? (ref ? ctx.keyOfRef?.(`${ref[1]}#${ref[2]}`.toLowerCase()) ?? null : null);

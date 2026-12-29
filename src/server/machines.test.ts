@@ -9,6 +9,11 @@ describe("machines in Settings", () => {
       .toEqual({ machines: [{ name: "box", ssh: "pat@dev-box" }, { name: "spare", ssh: "spare", reposRoot: "/srv/code", enabled: false }] });
     expect(cleanPatch({ machines: [] })).toEqual({ machines: undefined });
   });
+  test("a Windows machine can keep its repos on a drive; by hand is kept only when on", () => {
+    expect(cleanPatch({ machines: [{ name: "pc", ssh: "me@pc", os: "windows", byHand: true, reposRoot: "D:\\code" }, { name: "box", ssh: "box", os: "linux", byHand: false }] }))
+      .toEqual({ machines: [{ name: "pc", ssh: "me@pc", os: "windows", byHand: true, reposRoot: "D:\\code" }, { name: "box", ssh: "box" }] });
+    expect(() => cleanPatch({ machines: [{ name: "box", ssh: "a@b", reposRoot: "D:\\code" }] })).toThrow("repos folder");
+  });
   test("refuses a target that ssh would read as an option, and names that clash", () => {
     expect(() => cleanPatch({ machines: [{ name: "box", ssh: "-oProxyCommand=x" }] })).toThrow("user@host");
     expect(() => cleanPatch({ machines: [{ name: "box", ssh: "a@b" }, { name: "box", ssh: "c@d" }] })).toThrow("two machines");

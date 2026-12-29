@@ -96,6 +96,10 @@ export type Agent = {
   workspace: string;
   /** The machine from Settings it runs on; null on this Mac. */
   machine?: string | null;
+  /** On a machine where only the user starts work (Settings: Machines): nothing automatic messages or closes it. */
+  byHand?: boolean;
+  /** Its machine can't be reached: this is how the session was last seen. */
+  away?: boolean;
   name: string | null;
   label: string;
   title: string;

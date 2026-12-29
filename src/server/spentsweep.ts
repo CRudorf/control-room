@@ -75,7 +75,7 @@ async function sweep(items: WorkItem[], now: number): Promise<boolean> {
     if (!sp) { held.delete(a.pane); if (was) { seen.delete(a.pane); changed = true; } continue; }
     const since = was?.since ?? new Date(now).toISOString();
     const hold = held.get(a.pane);
-    const next: SpentNow = { ...sp, reason: hold ? `${sp.reason}; left open: ${hold}` : sp.reason, since, closesAt: sp.exact && !hold ? new Date(Date.parse(since) + GRACE_MS).toISOString() : null };
+    const next: SpentNow = { ...sp, reason: hold ? `${sp.reason}; left open: ${hold}` : sp.reason, since, closesAt: sp.exact && !hold && !a.byHand ? new Date(Date.parse(since) + GRACE_MS).toISOString() : null };
     if (JSON.stringify(next) !== JSON.stringify(was)) { seen.set(a.pane, next); changed = true; }
     if (!next.closesAt || now < Date.parse(next.closesAt)) continue;
     const why = await safeToClose(a);

@@ -3,6 +3,7 @@
 // ask nothing of the user and agents are told not to rerun or fix them; when the fix lands on the base,
 // clearing it updates every open PR of the user's in that repo, so nobody asks "merge main in?" per PR.
 // It also starts a conflicts agent on its own when a PR of the user's starts conflicting.
+import { handOn } from "../shared/hands";
 import type { PrRow, WorkItem } from "../shared/types";
 import { prRef } from "../shared/types";
 import { DEV } from "./config";
@@ -59,7 +60,7 @@ let started: Record<string, string> = load<Record<string, string>>("auto_conflic
 /** PRs whose new conflict should start an agent now. Pure: not parked, nothing working on the item, not already started at this head. */
 export function conflictsDue(items: WorkItem[], done: Record<string, string>): { it: WorkItem; p: PrRow }[] {
   return items.flatMap((it) => {
-    if (it.lane === "parked" || it.agents.some((a) => a.status === "working" || a.status === "blocked")) return [];
+    if (it.lane === "parked" || handOn(it) || it.agents.some((a) => a.status === "working" || a.status === "blocked")) return [];
     return it.prs.filter((p) => p.role === "mine" && p.merge_state === "DIRTY" && done[prRef(p)] !== p.head).map((p) => ({ it, p }));
   });
 }

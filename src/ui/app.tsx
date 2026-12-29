@@ -955,7 +955,7 @@ function AgentPane({ agents, item, expand }: { agents: Agent[]; item: WorkItem; 
             </button>
           ))}</div>
         )}
-        <div className="meta">{a.machine && <span className="mach" title={`Runs on ${a.machine}`}>{a.machine}</span>}{a.workspaceLabel} · {a.label}{a.branch ? ` · ${a.branch}` : ""}{a.task && <> · <span title={TASK_FROM[a.taskFrom ?? "label"]}>{TASK_TEXT[a.task]}</span></>}</div>
+        <div className="meta">{a.machine && <span className="mach" title={a.away ? `${a.machine} can't be reached: this is how it was last seen` : `Runs on ${a.machine}`}>{a.machine}{a.away ? " (away)" : ""}</span>}{a.workspaceLabel} · {a.label}{a.branch ? ` · ${a.branch}` : ""}{a.task && <> · <span title={TASK_FROM[a.taskFrom ?? "label"]}>{TASK_TEXT[a.task]}</span></>}</div>
         {a.spent && (
           <div className="spent">
             <b>Spent:</b> {a.spent.reason}{a.spent.output ? <> · <span className="mono">{a.spent.output}</span></> : null}

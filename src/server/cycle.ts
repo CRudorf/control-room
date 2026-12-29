@@ -3,6 +3,7 @@
 // Pure: decides steps and the loop's next state; reviewloop.ts does the I/O.
 import type { Agent, HeldReply, LoopCheck, LoopView, PrRow, Reason, WorkItem } from "../shared/types";
 import { prRef } from "../shared/types";
+import { handOn } from "../shared/hands";
 import { isFinished } from "./workitems";
 import { describe, type Flag } from "./risk";
 import { tuning } from "./settings";
@@ -136,7 +137,7 @@ export function decide(items: WorkItem[], loops: Loops, ctx: Ctx): { loops: Loop
     }
 
     // Someone else on it (the user, or an agent he's driving): leave it be.
-    if (it.agents.some((a) => a.status === "working" || a.status === "blocked")) continue;
+    if (handOn(it) || it.agents.some((a) => a.status === "working" || a.status === "blocked")) continue;
     // The PR's own session: on its branch, or in a tab named for it (a worktree's local branch can differ).
     const named = new RegExp(`\\b${p.repo.split("/").pop()!.replace(/[.-]/g, "\\$&")}#${p.number}\\b`);
     const owner = it.agents.find((a) => a.branch === p.branch || a.upstream === p.branch) ?? it.agents.find((a) => named.test(a.label)) ?? null;
@@ -191,7 +192,7 @@ export function decide(items: WorkItem[], loops: Loops, ctx: Ctx): { loops: Loop
 /** How the loop stands on each PR it looks after, for the board. */
 export function views(items: WorkItem[], loops: Loops): Map<string, LoopView> {
   const out = new Map<string, LoopView>();
-  for (const { p } of looped(items)) {
+  for (const { it, p } of looped(items)) {
     const ref = prRef(p), l = loops[ref];
     const base = { ref, rounds: l?.rounds ?? 0, ...(l?.checks?.length ? { checks: l.checks } : {}) };
     if (!l) out.set(ref, { ...base, state: "watching", why: "loop watching" });
@@ -199,6 +200,7 @@ export function views(items: WorkItem[], loops: Loops): Map<string, LoopView> {
     else if (l.stop) out.set(ref, { ...base, state: "stopped", why: l.stop.why, risk: !!l.stop.risk, ...(l.held ? { replies: l.held.replies, rerequest: l.held.who } : {}) });
     else if (l.round) out.set(ref, { ...base, state: "running", why: `loop round ${l.rounds + 1}: ${l.round.agent ? `agent ${l.round.agent}` : "an agent"} ${l.round.kind === "ci" ? "fixing CI" : "working the feedback"}` });
     else if (l.held) out.set(ref, { ...base, state: "held", why: `${l.held.replies.length} drafted repl${l.held.replies.length === 1 ? "y" : "ies"} to ${[...new Set(l.held.replies.map((r) => r.who))].join(", ")}`, replies: l.held.replies, rerequest: l.held.who });
+    else if (handOn(it)) out.set(ref, { ...base, state: "watching", why: `loop waiting: you have it on ${handOn(it)!.machine}` });
     else out.set(ref, { ...base, state: "watching", why: l.rounds ? `loop watching, ${l.rounds} round${l.rounds === 1 ? "" : "s"} so far` : "loop watching" });
   }
   return out;

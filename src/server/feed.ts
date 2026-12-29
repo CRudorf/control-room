@@ -21,6 +21,7 @@ import { statSync } from "node:fs";
 import { announce } from "./notifier";
 import { dismissRun, runs } from "./runs";
 import { pickedNow } from "./suggestions";
+import { handsKnown } from "./machines";
 import { quietAgentsByKey, slug, applyGates, applyIdleAgents, applyJira, applyPicked, approvedShipped, applyCommentWaits, applyParks, applyRuns, runMovedOn, finishedToday, groupWorkItems, rankNext, shutGates, sortItems, suggestFinished } from "./workitems";
 import { jiraError, jiraIssues, startJira, ticketUrl, transition } from "./jira";
 import { noteSessions, startUsage, usageFor } from "./usage";
@@ -418,10 +419,12 @@ export function publish() {
   if ((polledThisRun || !POLL) && (h.up || h.error)) {
     announce(s.items);
     recordPlaces(s.items);
-    if (tuning.acts()) { tellAgents(s.items); closeHandedReviewers(s.items); sweepSpent(s, publish); }
+    // A by-hand machine not heard from yet may hold sessions the user has on these items.
+    const acts = tuning.acts() && handsKnown();
+    if (acts) { tellAgents(s.items); closeHandedReviewers(s.items); sweepSpent(s, publish); }
     noteSessions(s.items);
     recordBounces(jiraIssues().values(), branchesFor, mergedPrs);
-    if (tuning.acts()) {
+    if (acts) {
       void cycle(s.items, !!s.machine?.low, publish);
       void startGuides(s.items, !!s.machine?.low, publish);
       // A PR that starts conflicting gets an agent on the merge; it commits locally and asks before pushing.

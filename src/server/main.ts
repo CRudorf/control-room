@@ -34,7 +34,7 @@ import { startFromSignal, startTriage, suggest } from "./start";
 import { dismissRun, postComment, runFiles, runs } from "./runs";
 import { setCoeffs, usage } from "./usage";
 import { machine } from "./health";
-import { machines as machineList, machineStatus, startMachines } from "./machines";
+import { machineLinks, machines as machineList, machineStatus, startMachines } from "./machines";
 import { awsSession, refreshMfa } from "./aws";
 import { guardrails } from "./guardrails";
 import { setupTracker, trackerState } from "./tracker";
@@ -52,7 +52,7 @@ import { archAgentPrompt, dismissSuggestion, judgeSuggestions, pickupSuggestion,
 import { docsView, reviewDoc } from "./docs";
 import { createTicket, draft, draftsView, previewDraft, recoverDrafts, saveDraft, settleDraft, startPrompt } from "./drafts";
 import { pageRoutes } from "./page";
-import { agentChat, agentTurn, withTitles } from "./turns";
+import { withTitles, chatOf, turnOf } from "./turns";
 import { dialogOf } from "./transcript";
 import type { Dialog, Routine } from "../shared/types";
 import { addFlowChange, chartChange, chartRun, flowChangePreview, getVisual, listVisuals, videoChange, visualFile } from "./visuals";
@@ -198,13 +198,13 @@ const server = Bun.serve({
       return Response.json({ ok: true });
     }) },
     // What an agent last said: its recap and its last turn, from its transcript.
-    "/api/agent/turn": api((req) => {
+    "/api/agent/turn": api(async (req) => {
       const pane = new URL(req.url).searchParams.get("pane") ?? "";
       const a = herdrState().agents.find((x) => x.pane === pane);
       if (!a) return Response.json({ error: "no such agent" }, { status: 404 });
       // PR numbers in what it said get their titles, from every PR on the board.
       const prs = snapshot().items.flatMap((i) => i.prs.map((p) => ({ repo: p.repo, number: p.number, title: p.title })));
-      const t = agentTurn(a);
+      const t = await turnOf(a);
       return Response.json({ ...t, recap: t.recap && withTitles(t.recap, prs), turn: t.turn && withTitles(t.turn, prs) });
     }),
     "/api/agent/chat": api(async (req) => {
@@ -212,7 +212,7 @@ const server = Bun.serve({
       const a = herdrState().agents.find((x) => x.pane === pane);
       if (!a) return Response.json({ error: "no such agent" }, { status: 404 });
       const prs = snapshot().items.flatMap((i) => i.prs.map((p) => ({ repo: p.repo, number: p.number, title: p.title })));
-      const entries = agentChat(a).map((e) => (e.kind === "agent" || e.kind === "recap" ? { ...e, text: withTitles(e.text, prs) } : e));
+      const entries = (await chatOf(a)).map((e) => (e.kind === "agent" || e.kind === "recap" ? { ...e, text: withTitles(e.text, prs) } : e));
       // A dialog isn't in the transcript: read it off the screen while the session waits at one.
       let dialog: Dialog | null = null;
       if (a.status === "blocked") {
@@ -387,11 +387,12 @@ const server = Bun.serve({
       setCommentWait(key, !!on);
       return Response.json({ ok: true });
     }) },
+    "/api/machines": api(() => Response.json({ machines: machineLinks() })),
     "/api/start": {
       GET: api((req) => Response.json(suggest(new URL(req.url).searchParams.get("signal") ?? ""))),
       POST: api(async (req) => {
-        const { signal, repo, unattended, triage, done, context, video } = (await req.json()) as { signal: string; repo: string; unattended: boolean; video?: boolean; triage?: boolean; done?: string; context?: string };
-        try { return Response.json(await (triage ? startTriage(repo) : startFromSignal(signal, repo, !!unattended, done ?? "", context ?? "", !!video))); }
+        const { signal, repo, unattended, triage, done, context, video, machine } = (await req.json()) as { machine?: string | null; signal: string; repo: string; unattended: boolean; video?: boolean; triage?: boolean; done?: string; context?: string };
+        try { return Response.json(await (triage ? startTriage(repo) : startFromSignal(signal, repo, !!unattended, done ?? "", context ?? "", !!video, machine ?? null))); }
         catch (e) { return Response.json({ error: (e as Error).message }, { status: 502 }); }
       }),
     },
@@ -416,7 +417,7 @@ const server = Bun.serve({
           const d = draft(String(b.id));
           if (!d.key) throw new Error("create the ticket first");
           if (!d.repo) throw new Error("pick the repo first");
-          return Response.json(await startAgent({ item: d.key, repo: d.repo, pr: null, kind: "custom", prompt: startPrompt(d.key, d.title), edited: false }));
+          return Response.json(await startAgent({ item: d.key, repo: d.repo, pr: null, kind: "custom", prompt: startPrompt(d.key, d.title), edited: false, machine: b.machine ?? null }));
         }
         return Response.json({ error: "no such action" }, { status: 404 });
       } catch (e) { return Response.json({ error: (e as Error).message }, { status: 400 }); }
@@ -430,11 +431,11 @@ const server = Bun.serve({
       catch (e) { return Response.json({ error: (e as Error).message }, { status: 400 }); }
     }) },
     "/api/suggestions/pickup": { POST: api(async (req) => {
-      const { key, repo, steps } = (await req.json()) as { key: string; repo: string; steps?: PickupSteps };
+      const { key, repo, steps, machine } = (await req.json()) as { machine?: string | null; key: string; repo: string; steps?: PickupSteps };
       try {
         return Response.json(await pickupSuggestion(String(key), String(repo), {
-          start: (k, r) => startFromSignal(k, r, false), refresh: () => void refresh(),
-          agent: (s) => startAgent({ item: s.key, repo: s.repo!, pr: null, kind: "custom", prompt: archAgentPrompt(s), edited: false }),
+          start: (k, r) => startFromSignal(k, r, false, "", "", false, machine ?? null), refresh: () => void refresh(),
+          agent: (s) => startAgent({ item: s.key, repo: s.repo!, pr: null, kind: "custom", prompt: archAgentPrompt(s), edited: false, machine: machine ?? null }),
         }, steps ?? {}));
       } catch (e) { return Response.json({ error: (e as Error).message }, { status: 502 }); }
     }) },

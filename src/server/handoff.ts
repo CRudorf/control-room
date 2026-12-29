@@ -5,19 +5,19 @@ import { pathKey, within } from "./paths";
 // context kept or cleared first. Mirrors scripts/review-handoff.sh (herdr control surface research).
 // A start can name another machine from Settings: the tab opens in that machine's herdr, in its clone.
 import { agentEnv, agentEnvLine, assertInProject, repoPath, repoPathText } from "./repos";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { HandoffTask, ItemNote, WorkItem } from "../shared/types";
 import { notesFor, notesPrompt } from "./notes";
 import { brokenFor, brokenPrompt } from "./broken";
 import { recipeFor, recipePrompt } from "./recipe";
-import { DEV, ROOT } from "./config";
+import { DEV, PRS, PYTHON, ROOT } from "./config";
 import { db } from "./db";
 import { note } from "./runner";
-import { herdrState, promptedByBoard, requestFor, requestOn, unprompted } from "./herdr";
+import { herdrState, onWhich, promptedByBoard, requestFor, requestOn, unprompted } from "./herdr";
 import { type Machine } from "./settings";
-import { machine as machineNamed, remotePath, reposRoot } from "./machines";
+import { isWindows, machine as machineNamed, remotePath, reposRoot, unready } from "./machines";
 import { DELTA_MARK, draftsFile, openFindings, personasFor, readDrafts, reviewPrompt, reviewStart } from "./review";
 import { finishLine, rememberTask, taskForStart } from "./tasks";
 
@@ -81,12 +81,12 @@ function reviewTask(kind: "review" | "selfreview", p: WorkItem["prs"][number], p
  */
 export async function workspaceFor(repo: string, m: Machine | null = null): Promise<string | null> {
   const { snapshot: s } = await requestOn(m?.name ?? null, "session.snapshot");
-  const root = m ? remotePath(m, `${reposRoot(m)}/${repo}`) : repoPath(repo);
+  const root = m ? remotePath(m, `${reposRoot(m)}/${repo}`) : repoPath(repo), win = m ? isWindows(m) : undefined;
   const byInfo = s.workspaces.filter((w: any) => w.worktree?.repo_name === repo);
-  const hit = byInfo.find((w: any) => pathKey(w.worktree?.repo_root ?? "") === pathKey(root)) ?? byInfo[0]
+  const hit = byInfo.find((w: any) => pathKey(w.worktree?.repo_root ?? "", win) === pathKey(root, win)) ?? byInfo[0]
     ?? s.workspaces.find((w: any) => (w.label ?? "").toLowerCase() === repo.toLowerCase());
   if (hit) return hit.workspace_id;
-  const inRepo = (p: any) => within(root, p.foreground_cwd || p.cwd || "");
+  const inRepo = (p: any) => within(root, p.foreground_cwd || p.cwd || "", win);
   const scored = s.workspaces.map((w: any) => {
     const panes = s.panes.filter((p: any) => p.workspace_id === w.workspace_id);
     return { id: w.workspace_id, share: panes.length ? panes.filter(inRepo).length / panes.length : 0 };
@@ -107,13 +107,13 @@ export type StartRequest = {
   newSession?: boolean;
   /** The PR's branch, when the start is about one: a session already on it is the item's working session. */
   branch?: string | null;
-  /** Another machine from Settings to start on; this Mac when absent. Only that machine's sessions are reused. */
+  /** Another machine from Settings to start on; this Mac when absent. Only that machine's sessions are reused, and a busy one on another machine refuses the start. */
   machine?: string | null;
 };
 
 const NEEDS_SETUP = /trust this folder|Workspace trust not yet accepted|Let's get started|Press Enter to continue|Enter to confirm/;
 
-type SessionLite = { pane: string; label: string; name: string | null; status: string; branch?: string | null; upstream?: string | null };
+type SessionLite = { pane: string; label: string; name: string | null; status: string; branch?: string | null; upstream?: string | null; machine?: string | null; away?: boolean };
 export type StartPlan = { reuse: { pane: string; fresh: boolean } } | { refuse: string } | { open: true };
 const HELPER_VERB = /^(chart|verify|selfreview|review)\b/;
 const isHelper = (r: Pick<StartRequest, "kind" | "verb">) => !!r.verb || r.kind === "selfreview" || r.kind === "review";
@@ -124,17 +124,23 @@ const words = (s: string) => s.toLowerCase().replace(/^[ab]-/, "");
  * and the worktree. The helper does read-only work: charts, verification rounds and reviews. A start
  * goes to the session that has the role when it is free, and is refused when it is busy.
  */
-export function planStart(req: Pick<StartRequest, "item" | "pr" | "kind" | "verb" | "newSession" | "branch">, agents: SessionLite[]): StartPlan {
+export function planStart(req: Pick<StartRequest, "item" | "pr" | "kind" | "verb" | "newSession" | "branch" | "machine">, agents: SessionLite[]): StartPlan {
   if (req.newSession) return { open: true };
   const item = words(req.item), ref = req.pr?.split("/").pop()?.toLowerCase();
   // A session is on the item by its tab label, or, whatever its label, by having the PR's branch checked out.
   const onBranch = (a: SessionLite) => !!req.branch && (a.branch === req.branch || a.upstream === req.branch);
   const mine = agents.filter((a) => { const l = a.label.toLowerCase(); return l.split(/\s+/).includes(item) || (!!ref && l.split(/\s+/).includes(ref)) || onBranch(a); });
   const helper = isHelper(req);
-  const same = mine.filter((a) => HELPER_VERB.test(a.label) === helper);
-  const free = same.find((a) => a.status !== "working" && a.status !== "blocked");
+  const role = mine.filter((a) => HELPER_VERB.test(a.label) === helper);
+  const here = (a: SessionLite) => (a.machine ?? null) === (req.machine ?? null);
+  const same = role.filter(here);
+  const free = same.find((a) => !a.away && a.status !== "working" && a.status !== "blocked");
   if (free) return { reuse: { pane: free.pane, fresh: helper } };
+  const lost = role.find((a) => a.away);
+  if (lost) return { refuse: `${lost.name ?? lost.label} has this on ${lost.machine}, which can't be reached. Pick New tab on the work item to start a second session.` };
   if (same[0]) return { refuse: `${same[0].name ?? same[0].label} is working on this. Wait for it, or send it a message.` };
+  const away = role.find((a) => !here(a) && (a.status === "working" || a.status === "blocked"));
+  if (away) return { refuse: `${away.name ?? away.label} is working on this on ${away.machine ?? "the board's computer"}. Wait for it, or send it a message.` };
   return { open: true };
 }
 
@@ -185,8 +191,32 @@ async function reuseAgent(req: StartRequest, reuse: { pane: string; fresh: boole
   return { name, label, pane: a.pane, reused: true, fresh: reuse.fresh };
 }
 
+/**
+ * A start as another machine can follow it: nothing in it may live on the board's own disk. Throws for a
+ * review, whose drafts the board reads from here. `feedback` runs prs.py; `drafts` reads a self-review.
+ */
+export async function forMachine(req: StartRequest, on: string, deps: { feedback: (ref: string) => Promise<string>; drafts: (ref: string) => string | null }): Promise<StartRequest> {
+  if (req.kind === "review" || req.kind === "selfreview") throw new Error(`a review's drafts have to be written on the board's computer, so it can't run on ${on}`);
+  let prompt = req.prompt;
+  for (const [line, ref] of [...prompt.matchAll(/Run `~\/\.claude\/scripts\/prs\.py prompt (\S+)` and follow the prompt it prints\./g)].map((x) => [x[0], x[1]]))
+    prompt = prompt.replace(line, ((t) => () => t)((await deps.feedback(ref)).trim()));
+  const file = req.pr ? draftsFile(req.pr) : null;
+  if (file && prompt.includes(file)) {
+    const text = deps.drafts(file);
+    if (!text) throw new Error("the self-review's findings can't be read");
+    prompt = `${prompt.replaceAll(`in \`${file}\`; read it`, "that are at the end of this message")}\n\nThe findings, as JSON:\n\n${text.trim()}`;
+  }
+  return { ...req, prompt };
+}
+
 /** Opens the tab, starts Claude and sends the prompt, or hands it to an open session. Returns the agent's name. */
 export async function startAgent(req: StartRequest) {
+  // An open session picks the machine.
+  if (req.reuse) req = { ...req, machine: onWhich(req.reuse.pane).machine };
+  if (req.machine) req = await forMachine(req, req.machine, {
+    feedback: async (ref) => (DEV ? `(prs.py prompt ${ref})` : await read([...PYTHON, PRS, "prompt", ref])),
+    drafts: (f) => (existsSync(f) ? readFileSync(f, "utf8") : null),
+  });
   // Every session on a work item gets its decisions, any known CI break in its repo, and how to run the repo.
   // The lookup runs this Mac's control room, so a session on another machine goes without.
   if (!req.bare && !req.machine) req = { ...req, prompt: withLookup(req.prompt, req.item, notesFor([req.item])) + (req.prompt.startsWith("/") ? "" : brokenPrompt(brokenFor(req.repo)) + recipePrompt(req.repo, recipeFor(req.repo), `bun run --cwd "${ROOT}" item ${req.item} --recipe`)) };
@@ -194,7 +224,7 @@ export async function startAgent(req: StartRequest) {
   if (req.prompt.trim() && !req.prompt.startsWith("/")) req = { ...req, prompt: `${req.prompt.trim()}\n\n${finishLine(taskForStart(req))}` };
   assertInProject(req.repo);
   if (req.reuse) return reuseAgent(req, req.reuse);
-  const plan = planStart(req, herdrState().agents.filter((a) => (a.machine ?? null) === (req.machine ?? null)));
+  const plan = planStart(req, herdrState().agents);
   if ("refuse" in plan) throw new Error(plan.refuse);
   // A re-review continues where the last one was: its session keeps what it learned.
   if ("reuse" in plan) return reuseAgent(req, { ...plan.reuse, fresh: plan.reuse.fresh && !req.prompt.includes(DELTA_MARK) });
@@ -202,6 +232,8 @@ export async function startAgent(req: StartRequest) {
   const m = req.machine ? machineNamed(req.machine) : null;
   if (req.machine && !m) throw new Error(`${req.machine} isn't a machine in Settings`);
   const on = m?.name ?? null;
+  // A routine has checked its machine already.
+  if (m?.byHand && !DEV) { const no = await unready(m, short(req.repo)); if (no) throw new Error(no); }
   const cwd = m ? remotePath(m, `${reposRoot(m)}/${repo}`) : repoPath(repo);
   if (!m && !existsSync(join(cwd, ".git"))) throw new Error(`no clone at ${repoPathText(repo)}`);
   const num = req.pr?.split("#")[1];
@@ -227,7 +259,7 @@ export async function startAgent(req: StartRequest) {
   rememberTask(pane, taskForStart(req));
   // The shell has to be at its prompt before agent.start.
   await requestOn(on, "pane.wait_for_output", { pane_id: id, source: "recent", match: { type: "regex", value: "(?m)[%$#❯>] ?$" }, timeout_ms: 15_000 }, 20_000).catch(() => {});
-  if (m) {
+  if (m && isWindows(m)) { /* its shells have Claude on PATH */ } else if (m) {
     // herdr's shells there aren't login shells: Claude's own bin folder has to be put on PATH. This Mac's logins don't apply.
     await requestOn(on, "pane.send_text", { pane_id: id, text: `export PATH="$HOME/.local/bin:$PATH"` });
     await requestOn(on, "pane.send_keys", { pane_id: id, keys: ["enter"] });

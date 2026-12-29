@@ -15,7 +15,9 @@ import { note } from "./runner";
 import { every } from "./every";
 import { type Machine, tuning } from "./settings";
 import { listenPath, requestAt } from "./herdrsock";
-import { machine, machines, machineSocket, onMachine, remotePath, reposRoot } from "./machines";
+import { answered, connect as reconnect, isWindows, machine, machines, machineSocket, onMachine, remotePath, reposRoot, whenConnected } from "./machines";
+import { posix, within } from "./paths";
+import { lastKnown } from "../shared/hands";
 
 const SOCKET = listenPath(process.env.HERDR_SOCKET_PATH ?? (process.platform === "win32"
   ? join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "herdr", "herdr.sock") : join(homedir(), ".config/herdr/herdr.sock")));
@@ -123,16 +125,25 @@ async function readSources(): Promise<Source[]> {
       const t = (o: any, ...keys: string[]) => ({ ...o, ...Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, tag(m.name, o[k])])) });
       return { m, s: { ...s, tabs: s.tabs.map((x: any) => t(x, "tab_id", "workspace_id")), workspaces: s.workspaces.map((x: any) => t(x, "workspace_id")),
         agents: s.agents.map((x: any) => t(x, "pane_id", "tab_id", "workspace_id")) } };
-    } catch (e) { machineErrors.set(m.name, (e as Error).message); return null; }
+    } catch (e) {
+      machineErrors.set(m.name, (e as Error).message);
+      void reconnect(m); // at most once a minute
+      return null;
+    }
   }));
   return [local, ...remote.filter((x): x is Source => !!x)];
 }
 
 /** Whether a directory on another machine is in one of this project's repos there. */
 function remoteInProject(m: Machine, cwd: string) {
-  const root = remotePath(m, reposRoot(m)).replace(/\/$/, "") + "/";
-  return cwd.startsWith(root) && repoInProject(cwd.slice(root.length).split("/")[0]);
+  const win = isWindows(m), root = posix(remotePath(m, reposRoot(m)), win).replace(/\/$/, "");
+  const name = within(root, cwd, win) && posix(cwd, win).slice(root.length + 1).split("/")[0];
+  return !!name && repoInProject(name);
 }
+
+// Each by-hand machine's sessions when it was last reachable, kept over a restart.
+const seenThere = load<Record<string, Agent[]>>("hand_agents") ?? {};
+let seenThereSaved = JSON.stringify(seenThere);
 
 async function snapshot() {
   try {
@@ -169,7 +180,7 @@ async function snapshot() {
       const was = since.get(a.pane_id);
       if (!was || was.status !== status) since.set(a.pane_id, { status, at: was ? new Date().toISOString() : null });
       next.push({
-        pane: a.pane_id, tab: a.tab_id, workspace: a.workspace_id, machine: m?.name ?? null,
+        pane: a.pane_id, tab: a.tab_id, workspace: a.workspace_id, machine: m?.name ?? null, ...(m?.byHand ? { byHand: true } : {}),
         name: a.name ?? null, label: tabs.get(a.tab_id)?.label ?? a.terminal_title_stripped ?? a.pane_id,
         title: a.terminal_title_stripped ?? "", workspaceLabel: workspaces.get(a.workspace_id)?.label ?? "",
         status, cwd, repo: g.repo, branch: g.branch, upstream: g.upstream, head: g.head,
@@ -180,6 +191,13 @@ async function snapshot() {
       });
       Object.assign(next[next.length - 1], taskOf(next[next.length - 1]));
     }
+    // A by-hand machine out of reach keeps its sessions on the board, so its work items stay the user's.
+    for (const m of machines().filter((x) => x.byHand)) {
+      if (sources.some((x) => x.m?.name === m.name)) seenThere[m.name] = next.filter((a) => a.machine === m.name);
+      else next.push(...lastKnown(seenThere[m.name] ?? []));
+    }
+    const there = JSON.stringify(seenThere);
+    if (there !== seenThereSaved) { save("hand_agents", seenThere); seenThereSaved = there; }
     // Panes that are gone drop out; the rest are kept for the next restart.
     for (const p of [...since.keys()]) if (!next.some((a) => a.pane === p)) since.delete(p);
     forgetTasks(new Set(next.map((a) => a.pane)));
@@ -190,6 +208,7 @@ async function snapshot() {
     const changed = JSON.stringify(next) !== JSON.stringify(agents);
     const panesChanged = next.map((a) => a.pane).join() !== agents.map((a) => a.pane).join();
     agents = next;
+    for (const { m } of sources) if (m) answered(m);
     lastFocused = next.find((a) => a.focused)?.pane ?? lastFocused;
     up = true;
     error = null;
@@ -248,6 +267,7 @@ function subscribe(key: string) {
 
 export function startHerdr(changed: () => void) {
   onChange = changed;
+  whenConnected(soon);
   void snapshot();
   // A dropped subscription comes back on the next reconcile.
   every(tuning.herdrMs, () => void snapshot().then(() => { for (const k of sourceNames()) if (!subs.has(k) && (k || up)) subscribe(k); }));
@@ -278,7 +298,7 @@ export async function closeAgent(pane: string, item: string | null) {
   } catch (e) {
     result = `failed: ${(e as Error).message}`;
   }
-  const resume = a?.session ? [`${w.machine ? `ssh -t ${machine(w.machine)?.ssh ?? w.machine} ` : ""}cd '${a.cwd}' && claude --resume ${a.session}`] : [];
+  const resume = a?.session ? [isWindows(w.machine ? machine(w.machine) : null) ? `on ${w.machine}: cd '${a.cwd}'; claude --resume ${a.session}` : `${w.machine ? `ssh -t ${machine(w.machine)?.ssh ?? w.machine} ` : ""}cd '${a.cwd}' && claude --resume ${a.session}`] : [];
   note({ item, trigger: "agent pane" }, alone ? "close-tab" : "close-pane", labelOf(a, pane), result, { detail: { agent: a, resume } });
   void snapshot();
   if (result.startsWith("failed")) throw new Error(result);

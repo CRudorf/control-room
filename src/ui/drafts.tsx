@@ -1,6 +1,7 @@
 // Drafts (GLOSSARY: Draft): tickets written before they are in the tracker. Pick one, edit its text and
 // fields, see what would be sent, create it, and start a session on it. A save from an old copy is
 // refused by the server, so an edit made on another device is never written over.
+import { MachinePick, useMachine } from "./machine";
 import { useCallback, useEffect, useState } from "react";
 import type { DraftFields, DraftsView, TicketDraft } from "../shared/types";
 import { Confirm, post, toast } from "./actions";
@@ -87,6 +88,7 @@ function Editor({ d, v, setDirty, reload, onBack, onAdded }: { d: TicketDraft | 
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<{ start: boolean; text: string } | null>(null);
   const [starting, setStarting] = useState(false);
+  const m = useMachine();
   const [key, setKey] = useState("");
   const dirty = !same(f, base);
   const [stale, setStale] = useState(false);
@@ -122,7 +124,7 @@ function Editor({ d, v, setDirty, reload, onBack, onAdded }: { d: TicketDraft | 
     setPreview({ start, text: r.text });
   };
   const start = async () => {
-    const r = await post("/api/drafts/start", { id: d!.id });
+    const r = await post("/api/drafts/start", { id: d!.id, machine: m.on });
     toast(r.error ? `Couldn't start Claude: ${r.error}` : r.dryRun ? "Test mode: recorded, nothing started" : `Started ${r.name} in herdr`);
   };
   const create = async (thenStart: boolean) => {
@@ -196,11 +198,12 @@ function Editor({ d, v, setDirty, reload, onBack, onAdded }: { d: TicketDraft | 
             <li>{f.status ? `Moved to ${f.status}` : "Left in the status new tickets start in"}</li>
             {preview.start && <li>Then a Claude session starts in <b>{f.repo}</b>, in its own worktree. It stops before pushing.</li>}
           </ul>
+          {preview.start && <MachinePick m={m} />}
           <details><summary className="st">Exactly what is sent</summary><pre className="draft-sent">{preview.text}</pre></details>
         </Confirm>
       )}
       {starting && (
-        <Confirm title={`Start Claude on ${d!.key}`} label="Start" onClose={() => setStarting(false)} go={start} who={`Opens a herdr tab in ${f.repo || "no repo yet"}, in its own worktree. It stops before pushing.`} />
+        <Confirm title={`Start Claude on ${d!.key}`} label="Start" onClose={() => setStarting(false)} go={start} who={`Opens a herdr tab in ${f.repo || "no repo yet"}, in its own worktree. It stops before pushing.`}><MachinePick m={m} /></Confirm>
       )}
     </form>
   );
