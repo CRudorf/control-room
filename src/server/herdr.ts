@@ -367,6 +367,7 @@ const sh = async (cmd: string[]) => {
 
 /** The .app whose window shows herdr: walk up from a herdr client process to its terminal app. */
 async function terminalApp(): Promise<string | null> {
+  if (process.platform !== "darwin") return null; // only macOS has .app bundles, and Windows has no ps
   const clients = (await sh(["ps", "-A", "-o", "pid=,comm="])).split("\n")
     .map((l) => l.trim().split(/\s+/)).filter(([, comm]) => comm && basename(comm) === "herdr").map(([pid]) => pid);
   for (const pid of clients) {
