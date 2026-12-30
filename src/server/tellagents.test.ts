@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Agent, Feedback, PrRow, ReviewDrafts } from "../shared/types";
 import { groupWorkItems } from "./workitems";
-import { feedbackKey, selfReviewKey, tellsFor } from "./tellagents";
+import { feedbackKey, pushRule, selfReviewKey, tellsFor } from "./tellagents";
 
 const fb = (over: Partial<Feedback>): Feedback => ({ kind: "thread", who: "pat", bot: false, url: "https://github.com/acme/widgets/pull/7#r1", at: "2030-01-02T00:00:00Z", body: "rename this", where: "src/a.ts:3", ...over });
 const pr = (feedback: Feedback[], over: Partial<PrRow> = {}): PrRow => ({
@@ -60,6 +60,19 @@ describe("self-review findings", () => {
     expect(r.tells[0].text).toContain("my self-review of acme/widgets#7 at abc found 1:");
     expect(r.tells[0].text).toContain("important: off by one (src/a.ts:3). the loop stops early");
     expect(r.tells[0].text).not.toContain("rename");
+  });
+  test("may be pushed while the PR's head is the reviewed commit; other fixes still wait for the user", () => {
+    const sha = "abc1234def";
+    const r = tellsFor(groupWorkItems([pr([fb({ url: "u#a" })], { head: sha })], [implementer]), new Set(), new Set(), reviews(drafts(sha)));
+    expect(r.tells[0].text).toContain(`For my self-review of acme/widgets#7 at abc1234: ${pushRule("abc-1-change", sha)}`);
+    expect(r.tells[0].text).toContain("if its remote head is still abc1234");
+    expect(r.tells[0].text).toContain("If it moved, don't push");
+    expect(r.tells[0].text).toEndWith("Don't post replies, or push other fixes, without asking me.");
+  });
+  test("people's and bots' feedback alone still waits for the user before any push", () => {
+    const r = tellsFor(groupWorkItems([pr([fb({ url: "u#a" })])], [agent()]), new Set());
+    expect(r.tells[0].text).toEndWith("Don't post replies or push without asking me.");
+    expect(r.tells[0].text).not.toContain("remote head");
   });
   test("are told once per commit, and again for a new commit's review", () => {
     const told = new Set([selfReviewKey(drafts())]);
