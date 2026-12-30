@@ -105,7 +105,7 @@ export const tuned = (repo: string, skill: string) => {
 /** This project's GitHub owners, for prs.py. */
 export const projectOwners = (map = loadProjectMap()) => Object.entries(map.owners).filter(([, p]) => p === PROJECT).map(([o]) => o);
 
-const remoteCache = new Map<string, string | null>();
+const remoteCache = new Map<string, string>();
 function remoteOfClone(clone: string): string | null {
   if (remoteCache.has(clone)) return remoteCache.get(clone)!;
   let url: string | null = null;
@@ -115,7 +115,8 @@ function remoteOfClone(clone: string): string | null {
     if (statSync(git).isFile()) git = posix(readFileSync(git, "utf8").match(/gitdir: (.+)/)![1].trim()).replace(/\/worktrees\/[^/]+$/, "");
     url = readFileSync(join(git, "config"), "utf8").match(/\[remote "origin"\][^[]*?url = (.+)/)?.[1]?.trim() ?? null;
   } catch {}
-  remoteCache.set(clone, url);
+  // A missing remote is not kept: the repo may be cloned while the control room runs.
+  if (url) remoteCache.set(clone, url);
   return url;
 }
 
@@ -138,5 +139,6 @@ export const projectRepos = () => localRepos().filter((n) => repoInProject(n));
 
 /** Stops work on a repo of another project, or of none. */
 export function assertInProject(repo: string) {
+  if (!repo.includes("/") && !repoInProject(repo) && !existsSync(repoPath(repo))) throw new Error(`${repo} is not cloned at ${repoPathText(repo)}. Clone it there, then try again.`);
   if (!repoInProject(repo)) throw new Error(`${repo} is not in this project (${PROJECT ?? "none"}). See ~/.config/control-room/projects.json.`);
 }

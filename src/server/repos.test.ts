@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentEnv, agentEnvLine, assertInProject, dirInProject, repoInProject, ownerOfRemote, projectOf, repoOfDir, repoPath, REPOS_ROOT } from "./repos";
+import { agentEnv, agentEnvLine, assertInProject, dirInProject, repoInProject, ownerOfRemote, PROJECT, projectOf, repoOfDir, repoPath, REPOS_ROOT } from "./repos";
 
 test("the owner comes from each form of remote", () => {
   expect(ownerOfRemote("https://github.com/acme/app.git\n")).toBe("acme");
@@ -43,4 +44,17 @@ test("an agent's environment holds only what its project sets, quoted for the sh
   expect(agentEnvLine({})).toBe("");
   expect(agentEnvLine({ A: "it's" }, false)).toBe(`export A='it'\\''s'`);
   expect(agentEnvLine({ A: "it's", B: "x" }, true)).toBe("$env:A='it''s'; $env:B='x'");
+});
+
+test("a repo cloned after it was first looked up is found without a restart", () => {
+  const name = `late-clone-${process.pid}`;
+  const dir = join(REPOS_ROOT, name);
+  const map = { owners: { acme: PROJECT ?? "" }, repos: {} };
+  expect(repoInProject(name, map)).toBe(false);
+  expect(() => assertInProject(name)).toThrow("is not cloned at");
+  try {
+    mkdirSync(join(dir, ".git"), { recursive: true });
+    writeFileSync(join(dir, ".git", "config"), '[remote "origin"]\n\turl = https://github.com/acme/late.git\n');
+    expect(repoInProject(name, map)).toBe(true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
